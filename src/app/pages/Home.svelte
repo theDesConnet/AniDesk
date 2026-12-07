@@ -2,19 +2,30 @@
     import AnimeRowItem from "../components/elements/AnimeFullRowCard.svelte";
     import MetaInfo from "../components/gui/MetaInfo.svelte";
     import Preloader from "../components/gui/Preloader.svelte";
+    import BaseMainButton from "../components/buttons/BaseMainButton.svelte";
 
     export let args;
     let page = 0;
     let filterArgs = { sort: 0, status_id: null, category_id: null };
     let allData = [];
-    let firstData = anixApi.release.filter(page, filterArgs, true);
-
     let updateInfo = false;
+    let lastPage = 0;
+    let firstData = loadFirstPage();
 
-    async function getMainPage() {
-        const data = await anixApi.release.filter(page, filterArgs, true);
-        allData = allData.concat(data.content);
-        updateInfo = false;
+    async function fetchPage(pageNumber) {
+        const result = await anixApi.filter.get(filterArgs, pageNumber, true);
+        if (result.code !== 0 || !Array.isArray(result.content)) {
+            throw new Error("Anixart catalog request failed");
+        }
+        return result;
+    }
+
+    function loadFirstPage() {
+        const request = fetchPage(0).then(result => {
+            if (firstData === request) lastPage = result.total_page_count - 1;
+            return result;
+        });
+        return request;
     }
 
     function setReleasesType(type) {
@@ -23,6 +34,7 @@
 
         args.typeReleases = type;
         page = 0;
+        lastPage = 0;
         allData = [];
         switch (type) {
             case 0:
@@ -50,18 +62,27 @@
                 break;
         }
 
-        firstData = anixApi.release.filter(page, filterArgs, true);
+        firstData = loadFirstPage();
         viewport.scrollTop = 0;
     }
 
     setViewportScrollEvent(async (e) => {
         if (
             e.srcElement.scrollTop >= e.srcElement.scrollHeight - 2000 &&
-            !updateInfo
+            !updateInfo && page < lastPage
         ) {
             updateInfo = true;
-            page++;
-            await getMainPage();
+            const currentList = firstData;
+            try {
+                const data = await fetchPage(page + 1);
+                if (firstData !== currentList) return;
+                page++;
+                allData = allData.concat(data.content);
+            } catch (error) {
+                console.error(error);
+            } finally {
+                updateInfo = false;
+            }
         }
     });
 </script>
@@ -105,10 +126,22 @@
         {#each allData as Release}
             <AnimeRowItem anime={Release} />
         {/each}
+    {:catch}
+        <div class="catalog-error" role="status">
+            <p>Не удалось загрузить каталог</p>
+            <BaseMainButton onClickCallback={() => (firstData = loadFirstPage())}>
+                Повторить
+            </BaseMainButton>
+        </div>
     {/await}
 </div>
 
 <style>
+    .catalog-error {
+        margin: 2rem auto;
+        text-align: center;
+    }
+
     .releases-container {
         width: 100%;
         height: 100%;

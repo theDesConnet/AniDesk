@@ -24,8 +24,8 @@
     let info = getCollectionInfo();
 
     async function getCollectionInfo() {
-        let base = await anixApi.collection.info(args.id);
-        let releases = await anixApi.collection.getCollectionReleases(
+        let base = await anixApi.collection.get(args.id);
+        let releases = await anixApi.collection.releases(
             args.id,
             page,
         );
@@ -37,7 +37,7 @@
     }
 
     async function getCollectionPage() {
-        const data = await anixApi.collection.getCollectionReleases(
+        const data = await anixApi.collection.releases(
             args.id,
             page,
         );
@@ -53,16 +53,21 @@
         favoriteCount = count;
     }
 
-    function updateFavorite() {
-        if (anixApi.client.token) {
-            if (isFavorite) {
-                anixApi.collection.removeCollectionFavorite(args.id);
-            } else {
-                anixApi.collection.addCollectionFavorite(args.id);
+    let savingFavorite = false;
+
+    async function updateFavorite() {
+        if (anixSession) {
+            if (savingFavorite) return;
+            savingFavorite = true;
+            const request = isFavorite
+                ? anixApi.collectionFavorite.delete(args.id)
+                : anixApi.collectionFavorite.add(args.id);
+            const result = await request.catch(() => null);
+            if (result?.code === 0) {
+                setFavCount(isFavorite ? favoriteCount - 1 : favoriteCount + 1);
+                setFavorite(!isFavorite);
             }
-            
-            setFavCount(isFavorite ? favoriteCount - 1 : favoriteCount + 1);
-            setFavorite(!isFavorite);
+            savingFavorite = false;
         } else {
             showAuthModal = true;
         }

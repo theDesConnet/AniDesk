@@ -20,9 +20,9 @@
 
     async function getProfile() {
         return {
-            profileInfo: await anixApi.profile.info(args),
-            blogInfo: await anixApi.channel.getBlog(args),
-            friendsInfo: await anixApi.profile.getFriends({id: args, page: 0}).catch(() => null),
+            profileInfo: await anixApi.profile.get(args),
+            blogInfo: await anixApi.channel.blog(args),
+            friendsInfo: await anixApi.profileFriends.get(args, 0).catch(() => null),
         }
     }
 
@@ -85,13 +85,13 @@
         </div>
         {/if}
         <div class="container">
-            {#if p.profileInfo.profile.watch_dynamics.length > 0 && !p.profileInfo.profile.is_counts_hidden}
+            {#if p.profileInfo.profile.watch_dynamics?.length && !p.profileInfo.profile.is_counts_hidden}
             <div class="profile-dynamic-watch">
                 Динамика просмотра
                 <WatchDynamic src={p.profileInfo.profile.watch_dynamics} />
             </div>
             {/if}
-            {#if p.profileInfo.is_my_profile && p.friendsInfo.content.length > 0 || p.profileInfo.profile.friend_status == 2 && p.friendsInfo.content.length > 0 || !p.profileInfo.profile.is_private && p.friendsInfo.content.length > 0 }
+            {#if p.friendsInfo?.content?.length && (p.profileInfo.is_my_profile || p.profileInfo.profile.friend_status == 2 || !p.profileInfo.profile.is_private)}
             <div class="profile-friends">
                 <div class="profile-friends-header">
                     Друзья
@@ -103,7 +103,7 @@
             </div>
             {/if}
         </div>
-        {#if p.profileInfo.profile.votes.length > 0}
+        {#if p.profileInfo.profile.votes?.length}
         <div class="container">
             <div class="release-rates">
                 <div class="release-rates-header">
@@ -117,7 +117,7 @@
         </div>
         {/if}
 
-        {#if p.profileInfo.profile.history.length > 0 && !p.profileInfo.profile.is_counts_hidden}
+        {#if p.profileInfo.profile.history?.length && !p.profileInfo.profile.is_counts_hidden}
         <div class="container">
             <div class="watch-history">
                 <div class="watch-history-header">

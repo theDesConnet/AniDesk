@@ -11,14 +11,11 @@
 
     async function getDiscover() {
         return {
-            interesting: await anixApi.discover.getInteresting(),
-            discussing: await anixApi.discover.getDiscussing(),
-            comments: await anixApi.discover.getComments(),
-            watching: await anixApi.discover.getWatching(0),
-            recomendations: await anixApi.discover.getRecommendations(0),
-            collections: await anixApi.collection.all(0, null, {
-                queryParams: { previous_page: -1, where: 2, sort: 4 },
-            }),
+            interesting: await anixApi.discover.interesting(),
+            discussing: await anixApi.discover.discussing(),
+            comments: await anixApi.discover.commentsWeek(),
+            watching: await anixApi.discover.watching(0),
+            collections: await anixApi.collection.all(0, 2, 4),
         };
     }
 
@@ -145,6 +142,8 @@
         bind:modalTitle={modalSubTitle}
         on:closeModal={() => (watchingModalShowed = false)}
     />
+{:catch}
+    <p role="status">Не удалось загрузить раздел «Интересное»</p>
 {/await}
 
 <style>

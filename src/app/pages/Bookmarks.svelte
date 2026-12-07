@@ -23,11 +23,11 @@
     }
 
     function getProfileId() {
-        return args?.id ?? anixApi.client.token?.id ?? null;
+        return args?.id ?? anixSession?.id ?? null;
     }
 
     function isCurrentProfileHistory() {
-        const currentProfileId = anixApi.client.token?.id ?? null;
+        const currentProfileId = anixSession?.id ?? null;
         const selectedProfileId = getProfileId();
 
         return !selectedProfileId || selectedProfileId == currentProfileId;
@@ -37,48 +37,35 @@
         const profileId = getProfileId();
 
         if (isCurrentProfileHistory()) {
-            const historyLoaders = [
-                () => anixApi.release.getHistory(pageToLoad),
-                () => anixApi.release.getHistory({ page: pageToLoad }),
-                () => anixApi.release.getHistory(profileId, pageToLoad),
-            ];
-
-            for (const loader of historyLoaders) {
-                try {
-                    const data = await loader();
-                    if (data?.content) {
-                        return data;
-                    }
-                } catch (error) {}
-            }
+            if (!anixSession) return { content: [], total_count: 0 };
+            const data = await anixApi.history.get(pageToLoad);
+            if (data.content) return data;
         }
 
-        const profile = await anixApi.profile.info(profileId);
+        const { profile } = await anixApi.profile.get(profileId);
+        const history = profile?.history ?? [];
         return {
-            content: profile.profile.history ?? [],
-            total_count: profile.profile.history?.length ?? 0,
+            content: pageToLoad === 0 ? history : [],
+            total_count: history.length,
         };
     }
 
     function getPageData(pageToLoad = page) {
+        if (!anixSession && !args?.id) {
+            return { content: [], total_count: 0 };
+        }
+
         if (isHistoryType()) {
             return getHistoryData(pageToLoad);
         }
 
         if (args.typeBookmark == 0 && !args?.id) {
-            return anixApi.profile.getFavorites({
-                page: pageToLoad,
-                sort: args.sort,
-                filter_announce: 0,
-            });
+            return anixApi.favorite.all(args.sort, 0, pageToLoad);
         }
 
-        return anixApi.profile.getBookmarks({
-            type: args.typeBookmark,
-            id: args?.id ?? null,
-            sort: args.sort,
-            page: pageToLoad,
-        });
+        return args?.id != null
+            ? anixApi.profileList.getByProfile(args.id, args.typeBookmark, pageToLoad, args.sort)
+            : anixApi.profileList.get(args.typeBookmark, pageToLoad, args.sort);
     }
 
     async function getMainPage() {
@@ -132,7 +119,7 @@
 
 <MetaInfo subTitle="Закладки" />
 
-{#if !anixApi.client.token && !args?.isModal}
+{#if !anixSession && !args?.isModal}
     <AuthPlaceholder />
 {:else}
     <div

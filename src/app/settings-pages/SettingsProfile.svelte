@@ -11,24 +11,33 @@
     import ChangePasswordModal from "../components/settings/ChangePasswordModal.svelte";
     import ChangeEmailModal from "../components/settings/ChangeEmailModal.svelte";
     import AuthPlaceholder from "../pages/AuthPlaceholder.svelte";
-
-    let unsavedSettings = {
-        status: profileSettings?.main?.status,
-        vk_page: profileSettings?.socials?.vk_page,
-        tg_page: profileSettings?.socials?.tg_page,
-        discord_page: profileSettings?.socials?.discord_page,
-        inst_page: profileSettings?.socials?.inst_page,
-        tt_page: profileSettings?.socials?.tt_page,
-        login: profileSettings?.login?.login,
-    };
+    import Preloader from "../components/gui/Preloader.svelte";
 
     let isSaving = false,
         showChangePasswordModal = false,
         showChangeEmailModal = false;
+
+    let unsavedSettings;
+    let canChangeLogin;
+    const loadingSettings = profileSettingsReady?.then((settings) => {
+        if (settings) {
+            unsavedSettings = {
+                ...settings.socials,
+                status: settings.main.status,
+                login: settings.login.login,
+            };
+            canChangeLogin = settings.login.is_change_avaliable ??
+                settings.login.is_change_available;
+        }
+        return settings;
+    });
 </script>
 
 <div class="flex-column profile-settings">
-    {#if profileSettings?.login && profileSettings?.main && profileSettings?.socials}
+    {#await loadingSettings}
+        <Preloader />
+    {:then loadedSettings}
+    {#if loadedSettings}
         <InfoElement
             title="Внимание"
             description="Изменить никнейм можно раз в 30 дней. Если пункт смены недоступен, значит вы уже изменяли его недавно."
@@ -38,7 +47,7 @@
         <TextboxElement
             title="Никнейм"
             value={profileSettings.login.login}
-            disabled={!profileSettings.login.is_change_available}
+            disabled={!canChangeLogin}
             placeholder="username"
             onChangeCallback={(e) => (unsavedSettings.login = e.target.value)}
         >
@@ -47,16 +56,16 @@
                 width="100%"
                 borderRadius={6}
                 isLoading={isSaving}
-                disabled={isSaving ||
-                    !profileSettings.login.is_change_available}
+                disabled={isSaving || !canChangeLogin}
                 onClickCallback={async () => {
                     isSaving = true;
-                    const res = await anixApi.settings.changeLogin(
+                    const res = await anixApi.profilePreference.changeLogin(
                         unsavedSettings.login,
-                    );
-                    if (res.code == 0) {
+                    ).catch(() => null);
+                    if (res?.code === 0) {
                         profileSettings.login.login = unsavedSettings.login;
-                        profileSettings.login.is_change_available = false;
+                        profileSettings.login.is_change_avaliable = false;
+                        canChangeLogin = false;
                     }
                     isSaving = false;
                 }}>Изменить никнейм</BaseMainButton
@@ -97,11 +106,11 @@
                 disabled={isSaving}
                 onClickCallback={async () => {
                     isSaving = true;
-                    const res = await anixApi.settings.setStatus(
+                    const res = await anixApi.profilePreference.statusEdit(
                         unsavedSettings.status,
-                    );
+                    ).catch(() => null);
 
-                    if (res.code == 0)
+                    if (res?.code === 0)
                         profileSettings.main.status = unsavedSettings.status;
 
                     isSaving = false;
@@ -158,10 +167,15 @@
                 isLoading={isSaving}
                 onClickCallback={async () => {
                     isSaving = true;
-                    const res =
-                        await anixApi.settings.setSocial(unsavedSettings);
+                    const res = await anixApi.profilePreference.socialPagesEdit({
+                        vkPage: unsavedSettings.vk_page ?? "",
+                        tgPage: unsavedSettings.tg_page ?? "",
+                        discordPage: unsavedSettings.discord_page ?? "",
+                        instPage: unsavedSettings.inst_page ?? "",
+                        ttPage: unsavedSettings.tt_page ?? "",
+                    }).catch(() => null);
 
-                    if (res.code == 0) {
+                    if (res?.code === 0) {
                         profileSettings.socials = {
                             vk_page: unsavedSettings.vk_page,
                             tg_page: unsavedSettings.tg_page,
@@ -185,7 +199,7 @@
             value={profileSettings.main.privacy_stats}
             values={utils.privacyOptions}
             onChangeCallback={async (e, v) => {
-                const res = await anixApi.settings.setPrivacyStats(v);
+                const res = await anixApi.profilePreference.privacyStatsEdit(v);
 
                 if (res.code == 0) {
                     profileSettings.main.privacy_stats = v;
@@ -198,7 +212,7 @@
             value={profileSettings.main.privacy_counts}
             values={utils.privacyOptions}
             onChangeCallback={async (e, v) => {
-                const res = await anixApi.settings.setPrivacyCounts(v);
+                const res = await anixApi.profilePreference.privacyCountsEdit(v);
 
                 if (res.code == 0) {
                     profileSettings.main.privacy_counts = v;
@@ -211,10 +225,10 @@
             value={profileSettings.main.privacy_social}
             values={utils.privacyOptions}
             onChangeCallback={async (e, v) => {
-                const res = await anixApi.settings.setPrivacySocial(v);
+                const res = await anixApi.profilePreference.privacySocialEdit(v);
 
                 if (res.code == 0) {
-                    profileSettings.main.privacy_socials = v;
+                    profileSettings.main.privacy_social = v;
                 }
             }}
         />
@@ -224,7 +238,7 @@
             value={profileSettings.main.privacy_friend_requests}
             values={utils.privacyFriendsOptions}
             onChangeCallback={async (e, v) => {
-                const res = await anixApi.settings.setPrivacyFriendRequests(v);
+                const res = await anixApi.profilePreference.privacyFriendRequestsEdit(v);
 
                 if (res.code == 0) {
                     profileSettings.main.privacy_friend_requests = v;
@@ -248,9 +262,12 @@
                 showChangeEmailModal = false;
             }}
         />
+    {:else if anixSession}
+        <InfoElement title="Ошибка" description="Не удалось загрузить настройки профиля" type="warning" />
     {:else}
-    <AuthPlaceholder />
+        <AuthPlaceholder />
     {/if}
+    {/await}
 </div>
 
 <style>

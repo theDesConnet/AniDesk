@@ -9,7 +9,7 @@
     let notificationsContainer = null;
     let showed = false;
     const dispatchEvent = createEventDispatcher();
-    let notifications = anixApi.notification.getNotifications(0);
+    let notifications = anixApi.notification.all(0);
 
     function handleClickOutside(e) {
         if (!showed) return (showed = true);
@@ -28,7 +28,7 @@
             case "myCollection":
                 return notification.collection_comment.profile.avatar;
             case "relatedRelease":
-                return notification.release.image;
+                return notification.release?.image ?? "./assets/images/no_image.jpg";
             case "friend":
                 return notification.by_profile.avatar;
         }
@@ -39,7 +39,9 @@
             case "myCollection":
                 return `Новый комментарий в вашей коллекции <b>"${notification.collection_comment.collection.title}"</b> от пользователя <b>${notification.collection_comment.profile.login}</b>: ${notification.collection_comment.message}`;
             case "relatedRelease":
-                return `Появился новый связанный релиз <b>"${notification.release.title_ru}"</b>`;
+                return notification.release?.title_ru
+                    ? `Появился новый связанный релиз <b>"${notification.release.title_ru}"</b>`
+                    : "Появился новый связанный релиз";
             case "friend":
                 return `Новый запрос в друзья от <b>"${notification.by_profile.login}"</b>`;
         }
@@ -53,7 +55,9 @@
                 });
                 break;
             case "relatedRelease":
-                updateViewportComponent(8, { id: notification.release.id });
+                updateViewportComponent(8, {
+                    id: notification.release?.id ?? notification.release,
+                });
                 break;
             case "friend":
                 updateViewportComponent(9, notification.by_profile.id);
@@ -83,8 +87,9 @@
         <div class="modal-buttons flex-row">
             <button
                 onclick={async () => {
-                    await anixApi.notification.removeAllNotifications();
-                    notifications = anixApi.notification.getNotifications(0);
+                    const result = await anixApi.notification.deleteAll().catch(() => null);
+                    if (result?.code !== 0) return;
+                    notifications = anixApi.notification.all(0);
                     notificationCount.set(0);
                 }}
             >
@@ -104,7 +109,7 @@
         </div>
     </div>
     {#await notifications then n}
-        {#if n.content.length === 0}
+        {#if !n.content?.length}
             <div class="notify-center">
                 <span class="third-text">Нет уведомлений</span>
             </div>
@@ -134,6 +139,10 @@
                 </button>
             {/each}
         {/if}
+    {:catch}
+        <div class="notify-center">
+            <span class="third-text">Не удалось загрузить уведомления</span>
+        </div>
     {/await}
 </div>
 

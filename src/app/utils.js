@@ -245,12 +245,15 @@ module.exports = {
     },
 
     async fallback(callback, count) {
-        let success = false;
-
-        for (let i = 0; i < count && !success; i++) {
-            callback(success);
-            if (success) return;
-            await new Promise(r => setTimeout(r, 500));
+        for (let attempt = 1; attempt <= count; attempt++) {
+            try {
+                const result = await callback();
+                if (result != null) return result;
+            } catch (error) {
+                if (attempt === count) throw error;
+            }
+            if (attempt < count) await new Promise(resolve => setTimeout(resolve, 500));
         }
+        return null;
     }
 };

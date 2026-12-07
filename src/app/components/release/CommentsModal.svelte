@@ -13,12 +13,12 @@
 
     let page = 0;
     let allData = [];
-    let firstData = anixApi.release.getComments({id: args.id, page, sort: 0 });
+    let firstData = anixApi.releaseComment.all(args.id, page, 0);
 
     let updateInfo = false
 
     async function getCommentPage() {
-        const data = await anixApi.release.getComments({id: args.id, page, sort: 0 });
+        const data = await anixApi.releaseComment.all(args.id, page, 0);
         allData = allData.concat(data.content);
         updateInfo = false;
     }

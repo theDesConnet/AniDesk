@@ -5,12 +5,9 @@
     import SettingsProfile from "../settings-pages/SettingsProfile.svelte";
     import SettingsPlaying from "../settings-pages/SettingsPlaying.svelte";
     import SettingsUpscale from "../settings-pages/SettingsUpscale.svelte";
-    import { localStorageWritable } from "@babichjacob/svelte-localstorage";
     import githubLogo from "../icons/github.svg";
     import Icon from "../components/elements/Icon.svelte";
     import SettingsApp from "../settings-pages/SettingsApp.svelte";
-
-    const user_token = localStorageWritable("user_token", null);
 
     const views = [SettingsProfile, SettingsApp, SettingsPlayer, SettingsPlaying, SettingsUpscale, SettingsAbout];
 
@@ -39,8 +36,8 @@
         <Separator marginRight={22}/>
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[5]} onclick={() => setPage(views[5], null)}>О программе</button>
         <Separator marginRight={22}/>
-        <button class="settings-category flex-row" disabled={!anixApi.client.token} class:disabled={!anixApi.client.token} onclick={() => {
-            user_token.set(null);
+        <button class="settings-category flex-row" disabled={!anixSession} class:disabled={!anixSession} onclick={() => {
+            setAnixSession(null);
             location.reload();
         }}>Выйти</button>
         <Separator marginRight={22}/>

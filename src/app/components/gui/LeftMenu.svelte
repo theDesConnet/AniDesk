@@ -96,7 +96,7 @@
 	}
     };
 
-    let myProfile = anixApi.profile.info(utoken?.id);
+    let myProfile = utoken ? anixApi.profile.get(utoken.id) : null;
 </script>
 
 {#snippet defaultAvatar(callback)}
@@ -120,8 +120,10 @@
                 <LeftMenuAvatar
                     onClickCallback={() =>
                         updateViewportComponent(9, utoken.id)}
-                    avatar={p.profile.avatar}
+                    avatar={p.profile?.avatar ?? "./assets/icons/defaultAvatar.svg"}
                 />
+            {:catch}
+                {@render defaultAvatar(() => updateViewportComponent(9, utoken.id))}
             {/await}
         {/if}
 

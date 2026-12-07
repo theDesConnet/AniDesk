@@ -68,7 +68,7 @@
                     (x) => x.type == "related",
                 )?.selectedValue;
 
-                const s = await anixApi.release.getDubberSources(
+                const s = await anixApi.episode.sources(
                     r ? r.id : args.release.id,
                     argsElement.value.id,
                 );
@@ -78,7 +78,7 @@
                 let type = "sources";
 
                 if (s.sources.length == 1) {
-                    const ep = await anixApi.release.getEpisodes(
+                    const ep = await anixApi.episode.episodes(
                         r ? r.id : args.release.id,
                         argsElement.value.id,
                         s.sources[0].id,
@@ -116,7 +116,7 @@
                     (x) => x.type == "dubbers",
                 ).selectedValue;
 
-                const ep = await anixApi.release.getEpisodes(
+                const ep = await anixApi.episode.episodes(
                     related ? related.id : args.release.id,
                     dubber.id,
                     argsElement.value.id,
@@ -133,7 +133,7 @@
                 break;
 
             case "related":
-                const dubbers = await anixApi.release.getDubbers(
+                const dubbers = await anixApi.episode.types(
                     argsElement.value.id,
                 );
                 argsElement.nextPage(
@@ -166,7 +166,7 @@
 
     async function showDubbersDropdown(e) {
         e.stopPropagation();
-        const dubbers = await anixApi.release.getDubbers(args.release.id);
+        const dubbers = await anixApi.episode.types(args.release.id);
         dropdownElements = dubbers.types.map((z) => ({
             title: z.name,
             subtitle: `${z.episodes_count} Эпизодов`,
@@ -182,11 +182,11 @@
     }
 
     async function showRelatedReleasesDropdown() {
-        const related = await anixApi.release.getRelatedReleases(
+        const related = await anixApi.related.get(
             args.release.related.id,
             0,
         );
-        relatedMaxPage = related.total_pages;
+        relatedMaxPage = related.total_page_count;
         dropdownElements = related.content.map((b) => ({
             title: b.title_ru,
             subtitle: b.title_original,

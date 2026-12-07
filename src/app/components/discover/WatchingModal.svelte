@@ -10,12 +10,12 @@
 
     let page = 0;
     let allData = [];
-    let firstData = anixApi.discover.getWatching(page);
+    let firstData = anixApi.discover.watching(page);
 
     let updateInfo = false
 
     async function getWatchingPage() {
-        const data = await anixApi.discover.getWatching(page);
+        const data = await anixApi.discover.watching(page);
         allData = allData.concat(data.content);
         updateInfo = false;
     }

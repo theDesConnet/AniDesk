@@ -17,20 +17,12 @@
         let totalPages = 1;
         let res = [];
 
-        const firstPage = await anixApi.release.getCommentReplies({
-            id: comment.id,
-            page: 0,
-            sort: 0,
-        });
+        const firstPage = await anixApi.releaseComment.replies(comment.id, 0, 0);
         res = firstPage.content;
         totalPages = firstPage.total_page_count;
 
         for (let i = 1; i < totalPages; i++) {
-            const page = await anixApi.release.getCommentReplies({
-                id: comment.id,
-                page: i,
-                sort: 0,
-            });
+            const page = await anixApi.releaseComment.replies(comment.id, i, 0);
             res = res.concat(page.content);
         }
 
@@ -57,8 +49,8 @@
                     : -2);
         comment.vote = comment.vote == vote ? 0 : vote;
 
-        const request = await anixApi.release.voteComment(comment.id, vote);
-        if (request.code !== 0) {
+        const request = await anixApi.releaseComment.vote(comment.id, vote).catch(() => null);
+        if (request?.code !== 0) {
             comment.vote = prevVote;
             comment.likes_count = prevLikes;
         }
@@ -132,7 +124,7 @@
             <button
                 class="upvote"
                 onclick={async () => {
-                    if (anixApi.client.token) {
+                    if (anixSession) {
                         await setVote(2);
                     } else {
                         dispatch("showAuthModal");
@@ -155,7 +147,7 @@
             <button
                 class="downvote"
                 onclick={async () => {
-                    if (anixApi.client.token) {
+                    if (anixSession) {
                         await setVote(1);
                     } else {
                         dispatch("showAuthModal");

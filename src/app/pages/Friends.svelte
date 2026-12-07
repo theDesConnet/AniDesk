@@ -1,5 +1,4 @@
 <script>
-    import { localStorageWritable } from "@babichjacob/svelte-localstorage";
     import Preloader from "../components/gui/Preloader.svelte";
     import ProfileAvatar from "../components/profile/ProfileAvatar.svelte";
     import Reputation from "../components/profile/Reputation.svelte";
@@ -9,20 +8,16 @@
     import AuthPlaceholder from "./AuthPlaceholder.svelte";
     import MetaInfo from "../components/gui/MetaInfo.svelte";
 
-    let uid;
     let page = 0;
     let allData = [];
     let updateInfo = false;
     let maxPages = 0;
 
-    const user_id = localStorageWritable("user_token", null);
-    user_id.subscribe((value) => (uid = JSON.parse(value)?.id));
-
-    let firstData = getFirstData();
+    let firstData = anixSession ? getFirstData() : null;
 
     async function getFriendRequests() {
-        const inRequests = await anixApi.profile.getFriendRequests("in", 8);
-        const outRequests = await anixApi.profile.getFriendRequests("out", 8);
+        const inRequests = await anixApi.profileFriends.requestsLast("in", 8);
+        const outRequests = await anixApi.profileFriends.requestsLast("out", 8);
 
         return {
             in: inRequests,
@@ -31,12 +26,7 @@
     }
 
     async function getFriends() {
-        const friends = await anixApi.profile.getFriends({
-            id: uid,
-            page,
-        });
-
-        return friends;
+        return anixApi.profileFriends.get(anixSession.id, page);
     }
 
     async function getFirstData() {
@@ -52,8 +42,8 @@
     }
 
     async function getFullFriendInfo(friend) {
-        const profileInfo = await anixApi.profile.info(friend.id);
-        const blogInfo = await anixApi.channel.getBlog(friend.id);
+        const profileInfo = await anixApi.profile.get(friend.id);
+        const blogInfo = await anixApi.channel.blog(friend.id);
 
         return {
             profile: profileInfo.profile,
@@ -62,13 +52,13 @@
     }
 
     async function acceptFriendRequest(friend) {
-        await anixApi.profile.sendFriendRequest(friend.profile.id);
+        await anixApi.profileFriends.send(friend.profile.id);
         firstData = await getFirstData();
         allData = [];
     }
 
     async function hideFriendRequest(friend) {
-        await anixApi.profile.hideFriendRequest(friend.profile.id);
+        await anixApi.profileFriends.hide(friend.profile.id);
         firstData = await getFirstData();
         allData = [];
     }
@@ -76,7 +66,7 @@
     setViewportScrollEvent(async (e) => {
         if (
             e.srcElement.scrollTop >= e.srcElement.scrollHeight - 2000 &&
-            !updateInfo &&
+            anixSession && !updateInfo &&
             page <= maxPages
         ) {
             updateInfo = true;
@@ -180,7 +170,7 @@
 
 <MetaInfo subTitle="Друзья" />
 
-{#if anixApi.client.token}
+{#if anixSession}
     <div class="friends-page flex-column">
         {#await firstData}
             <Preloader />

@@ -2,7 +2,7 @@
     import TitleBar from "./components/gui/TitleBar.svelte";
     import LeftMenu from "./components/gui/LeftMenu.svelte";
     import HomePage from "./pages/Home.svelte";
-    import { Anixart } from "anixartjs";
+    import anixartBridgeConfig from "../anixartBridge";
     import MetaInfo from "./components/gui/MetaInfo.svelte";
     import Utils from "./utils";
     import { localStorageWritable } from "@babichjacob/svelte-localstorage";
@@ -12,6 +12,7 @@
     import { fade } from "svelte/transition";
 
     window.utils = Utils;
+    const { apiHosts, defaultApiHost, createEndpoints } = anixartBridgeConfig;
 
     let guiSettings, endpointUrl;
 
@@ -22,7 +23,7 @@
 
     const endpointUrlRaw = localStorageWritable(
         "endpointUrl",
-        "api-s.anixsekai.com",
+        defaultApiHost,
     );
 
     guiSettingsRaw.subscribe((value) => {
@@ -35,12 +36,7 @@
 
     document.body.classList = [`${guiSettings.theme}-theme`];
 
-    let utoken;
-
     let isFullscreen = false;
-
-    const user_token = localStorageWritable("user_token", null);
-    user_token.subscribe((value) => (utoken = JSON.parse(value)));
 
     let firstRun;
 
@@ -85,36 +81,56 @@
     window.versions = prc
         .getVersions()
         .then((versions) => (window.versions = versions));
-    window.anixApi = new Anixart({
-        token: utoken?.token,
-        baseUrl: `https://${endpointUrl}`,
-    }).endpoints;
-    window.profileInfo = utoken
-        ? anixApi.profile
-              .info(utoken?.id)
-              .then((x) => (profileInfo = x.profile))
-        : null;
-    window.profileSettings = {
-        main: null,
-        socials: null,
-        login: null,
-    };
+    const apiHost = apiHosts.includes(endpointUrl) ? endpointUrl : defaultApiHost;
+    const bridge = window.anixartBridge;
+    let requestId = 0;
+    window.anixApi = createEndpoints(async (group, method, args) => {
+        const token = window.anixSession?.token;
+        if (!bridge.logRequests) return bridge.request(apiHost, token, group, method, args);
+
+        const label = `[Anixart #${++requestId}] ${group}.${method}`;
+        const startedAt = performance.now();
+        console.info(`${label} → ${apiHost}`);
+        try {
+            const result = await bridge.request(apiHost, token, group, method, args);
+            const elapsed = Math.round(performance.now() - startedAt);
+            const code = Number.isInteger(result?.code) ? result.code : "unknown";
+            if (code === 0) console.info(`${label} ← code ${code}, ${elapsed} ms`);
+            else console.warn(`${label} ← code ${code}, ${elapsed} ms`);
+            return result;
+        } catch (error) {
+            const elapsed = Math.round(performance.now() - startedAt);
+            const status = error?.message?.match(/\bHTTP (\d{3})\b/)?.[1];
+            console.warn(`${label} ← ${status ? `HTTP ${status}` : "request failed"}, ${elapsed} ms`);
+            throw error;
+        }
+    });
+    const userToken = localStorageWritable("user_token", null);
+    userToken.subscribe((value) => {
+        const session = typeof value === "string" ? JSON.parse(value) : value;
+        window.anixSession = session?.token ? session : null;
+    });
+    window.setAnixSession = (session) =>
+        userToken.set(session ? JSON.stringify(session) : null);
+    window.profileSettings = null;
+    window.profileSettingsReady = null;
     window.avaliableGPU = utils
         .checkGPUSupport()
         .then((res) => (avaliableGPU = res));
 
-    if (utoken) {
-        anixApi.settings
-            .getCurrentProfileSettings()
-            .then((x) => (profileSettings.main = x));
-        anixApi.settings.getSocial().then((x) => (profileSettings.socials = x));
-        anixApi.settings
-            .getLoginInfo()
-            .then((x) => (profileSettings.login = x));
-
-        anixApi.notification
-            .countNotifications()
-            .then((x) => notificationCount.set(x.count));
+    if (anixSession) {
+        const preferences = anixApi.profilePreference;
+        window.profileSettingsReady = Promise.all([
+            preferences.my(),
+            preferences.social(),
+            preferences.changeLoginInfo(),
+        ]).then(([main, socials, login]) => {
+            if ([main, socials, login].every((result) => result.code === 0)) {
+                window.profileSettings = { main, socials, login };
+            }
+            return window.profileSettings;
+        }).catch(() => null);
+        refreshNotificationCount();
     }
 
     let views;
@@ -139,11 +155,17 @@
         isFullscreen = window.innerHeight === screen.height;
     });
 
-    setInterval(() => {
+    function refreshNotificationCount() {
+        if (!anixSession) return;
         anixApi.notification
-            .countNotifications()
-            .then((x) => notificationCount.set(x.count));
-    }, 1800000); //Раз в 30 минут обновляем кол-во уведомлений
+            .count()
+            .then((x) => {
+                if (x.code === 0) notificationCount.set(x.count);
+            })
+            .catch(console.error);
+    }
+
+    setInterval(refreshNotificationCount, 1800000);
 </script>
 
 <main>

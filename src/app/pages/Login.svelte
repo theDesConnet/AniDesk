@@ -1,14 +1,9 @@
 <script>
-    import { localStorageWritable } from "@babichjacob/svelte-localstorage";
-    import { DefaultResult, LoginResult } from "anixartjs";
+    import { CommonResult } from "anixartjs/dist/models/common/enums";
+    import { SignInResult } from "anixartjs/dist/models/auth/enums";
     import MetaInfo from "../components/gui/MetaInfo.svelte";
     import BaseMainButton from "../components/buttons/BaseMainButton.svelte";
     import { fade } from "svelte/transition";
-    let u;
-
-    const user = localStorageWritable("user_token", null);
-    user.subscribe((value) => (u = value));
-
     let lastError = null;
     let waitLogin = false;
     let errorTimeout = null;
@@ -30,32 +25,32 @@
         const login = document.getElementById("login").value;
         const password = document.getElementById("password").value;
 
-        const res = await anixApi.auth.signIn({
-            login: login,
-            password: password,
-        });
+        try {
+            const res = await anixApi.auth.signIn({ login, password });
 
-        switch (res.code) {
-            case DefaultResult.Ok:
-                user.set(
-                    JSON.stringify({
+            switch (res.code) {
+                case CommonResult.Ok:
+                    setAnixSession({
                         id: res.profile.id,
                         token: res.profileToken.token,
-                    }),
-                );
-                location.reload();
-                analytics.trackEvent("new_login");
-                break;
-            case LoginResult.InvalidLogin:
-                setError("Неверный логин!");
-                break;
-
-            case LoginResult.InvalidPassword:
-                setError("Неверный пароль!");
-                break;
+                    });
+                    analytics.trackEvent("new_login");
+                    location.reload();
+                    break;
+                case SignInResult.InvalidLogin:
+                    setError("Неверный логин!");
+                    break;
+                case SignInResult.InvalidPassword:
+                    setError("Неверный пароль!");
+                    break;
+                default:
+                    setError("Не удалось войти");
+            }
+        } catch {
+            setError("Не удалось связаться с сервером");
+        } finally {
+            waitLogin = false;
         }
-
-        waitLogin = false;
     }
 </script>
 

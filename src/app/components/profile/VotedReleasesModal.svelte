@@ -12,11 +12,11 @@
 
     let page = 0;
     let allData = [];
-    let firstData = anixApi.profile.getVotedReleases(args.id, page);
+    let firstData = anixApi.profileReleaseVote.allReleaseVoted(args.id, page);
     let updateInfo = false
 
     async function getRelatedPage() {
-        const data = await anixApi.profile.getVotedReleases(args.id, page);
+        const data = await anixApi.profileReleaseVote.allReleaseVoted(args.id, page);
         allData = allData.concat(data.content);
         updateInfo = false;
     }
@@ -59,6 +59,8 @@
         </AnimeFullRowCard>
     {/each}
     </div>
+{:catch}
+    <p role="status">Не удалось загрузить оценки релизов</p>
 {/await}
 {/if}
 

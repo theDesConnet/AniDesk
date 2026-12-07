@@ -8,15 +8,15 @@
     let page = 0;
     let sort = 4;
     let allData = [];
-    let firstData = anixApi.collection.all(page, sort);
+    let firstData = anixApi.collection.all(page, 0, sort);
 
     let updateInfo = false;
 
     async function getCollectionPage() {
         const data =
             sort == 0
-                ? await anixApi.collection.getCollectionFavorites(page)
-                : await anixApi.collection.all(page, sort);
+                ? await anixApi.collectionFavorite.get(page)
+                : await anixApi.collection.all(page, 0, sort);
         allData = allData.concat(data.content);
         updateInfo = false;
     }
@@ -45,13 +45,13 @@
             allData = [];
             firstData =
                 sort == 0
-                    ? anixApi.collection.getCollectionFavorites(page)
-                    : anixApi.collection.all(page, sort);
+                    ? anixApi.collectionFavorite.get(page)
+                    : anixApi.collection.all(page, 0, sort);
         }}
     />
 </div>
 
-{#if sort == 0 && !anixApi.client.token}
+{#if sort == 0 && !anixSession}
     <AuthPlaceholder />
 {:else}
     {#await firstData}

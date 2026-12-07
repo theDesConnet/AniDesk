@@ -1,7 +1,7 @@
 <script>
     import Preloader from "../gui/Preloader.svelte";
     import { createEventDispatcher } from "svelte";
-    import { AniLibriaParser, KodikParser } from "anixartjs";
+    import { getEpisodePlayback } from "../../episodePlayback.js";
     import { localStorageWritable } from "@babichjacob/svelte-localstorage";
     import DropdownButton from "../buttons/DropdownButton.svelte";
 
@@ -19,9 +19,10 @@
 
     let dubberList = [];
     let dubbers = [];
+    let playbackError = null;
     let backgroundModal = document.querySelector(".modal-background");
 
-    anixApi.release.getDubbers(args.id).then((v) => {
+    anixApi.episode.types(args.id).then((v) => {
         dubbers = v.types;
         const preferredDubberId = getPreferredDubberId(v.types);
         if (preferredDubberId !== null) {
@@ -100,7 +101,7 @@
 
         episodes = null;
 
-        sourceList = await anixApi.release.getDubberSources(
+        sourceList = await anixApi.episode.sources(
             args.id,
             currentDubberId,
         );
@@ -129,7 +130,7 @@
             return { episodes: [] };
         }
 
-        return await anixApi.release.getEpisodes(
+        return await anixApi.episode.episodes(
             args.id,
             currentDubberId,
             currentSourceId,
@@ -183,6 +184,9 @@
     </div>
 </div>
 <div class="modal-content">
+    {#if playbackError}
+        <p role="status">{playbackError}</p>
+    {/if}
     {#key currentSourceId}
         {#if episodes}
             {#await episodes}
@@ -192,64 +196,22 @@
             {:then i}
                 {#each i.episodes as d}
                     {@render baseCard(d, async () => {
-                        let avaliableQuality, link;
-
-                        switch (currentSourceName) {
-                            case "Kodik":
-                                let aQ = {};
-                                const kLinks = await KodikParser.getDirectLinks(
-                                    d.url,
-                                );
-                                for (const [key, value] of Object.entries(
-                                    kLinks,
-                                )) {
-                                    aQ[key] = {
-                                        src: value[0].src,
-                                    };
-                                }
-                                avaliableQuality = aQ;
-                                break;
-
-                            case "Liberty":
-                            case "Libria":
-                                const aLinks =
-                                    await AniLibriaParser.getDirectLinks(d.url);
-                                avaliableQuality = aLinks;
-                                break;
-
-                            case "Sibnet":
-                                await utils.fallback(async (success) => {
-                                    const link = await Sibnet.Parse(d.url);
-                                    if (!link) return;
-
-                                    avaliableQuality = {
-                                        "720": {
-                                            src: link,
-                                        },
-                                    };
-
-                                    success = true;
-                                }, 3);
-                                break;
+                        playbackError = null;
+                        const playback = await getEpisodePlayback(
+                            d.url, currentSourceName, playingSettings.defaultQuality,
+                        ).catch(() => null);
+                        if (!playback) {
+                            playbackError = "Не удалось получить ссылку на серию";
+                            return;
                         }
 
-                        if (!playingSettings.disableHistory) {
-                            anixApi.release.markEpisodeAsWatched(
-                                args.id,
-                                currentSourceId ?? i.episodes[0].source.id,
-                                d.position,
-                            );
-                            anixApi.release.addToHistory(
-                                args.id,
-                                currentSourceId ?? i.episodes[0].source.id,
-                                d.position,
-                            );
+                        const sourceId = currentSourceId ?? d.source?.id ?? d.source_id;
+                        if (anixSession && !playingSettings.disableHistory && sourceId != null) {
+                            Promise.all([
+                                anixApi.episode.watch(args.id, sourceId, d.position),
+                                anixApi.history.add(args.id, sourceId, d.position),
+                            ]).catch(console.error);
                         }
-
-                        const url =
-                            avaliableQuality[
-                                String(playingSettings.defaultQuality)
-                            ]?.src ?? avaliableQuality["720"]?.src;
 
                         if (playingSettings?.rememberSelection) {
                             updatePlayingSettings({
@@ -261,9 +223,9 @@
                         }
 
                         updateViewportComponent(11, {
-                            src: `${URL.canParse(url) ? url : `https:${url}`}`,
-                            currentQuality: 720,
-                            avaliableQuality,
+                            src: playback.src,
+                            currentQuality: playback.quality,
+                            avaliableQuality: playback.qualities,
                             release: args,
                             episodes: i.episodes,
                             currentEpisode: d,

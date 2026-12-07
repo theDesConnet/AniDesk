@@ -11,12 +11,12 @@
 
     let page = 0;
     let allData = [];
-    let firstData = anixApi.profile.getFriends({id: args.id, page: 0})
+    let firstData = anixApi.profileFriends.get(args.id, 0);
 
     let updateInfo = false
 
     async function getFriendPage() {
-        const data = await anixApi.profile.getFriends({id: args.id, page, sort: 0 });
+        const data = await anixApi.profileFriends.get(args.id, page);
         allData = allData.concat(data.content);
         updateInfo = false;
     }

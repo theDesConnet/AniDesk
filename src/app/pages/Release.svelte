@@ -25,9 +25,12 @@
     import { onDestroy } from "svelte";
 
     export let args;
-    const release = anixApi.release.info(args.id, true);
+    const release = anixApi.release.get(args.id, true).then((data) => {
+        if (data.code === 2) return data;
+        if (data.code !== 0 || !data.release) {
+            throw new Error("Anixart release request failed");
+        }
 
-    release.then((data) => {
         discordRPC.setActivity({
             type: 3,
             state: "На странице релиза",
@@ -42,7 +45,8 @@
                 },
                 { label: "Ссылка на клиент", url: "https://anidesk.ds1nc.ru/" },
             ],
-        });
+        }).catch(console.error);
+        return data;
     });
 
     let showSelectEpisodeModal,
@@ -56,9 +60,11 @@
     let favoriteCount = 0;
 
     async function setFavorite(i) {
-        isFavorite
-            ? anixApi.release.removeFavorite(args.id)
-            : anixApi.release.addFavorite(args.id);
+        const request = i
+            ? anixApi.favorite.add(args.id)
+            : anixApi.favorite.delete(args.id);
+        const result = await request.catch(() => null);
+        if (result?.code !== 0 || isFavorite === i) return;
 
         changeFavorite(i);
         setFavoriteCount(i ? favoriteCount + 1 : favoriteCount - 1);
@@ -158,7 +164,7 @@
                 <LeftReleaseBaseButton
                     text={favoriteCount}
                     onClickCallback={() => {
-                        if (anixApi.client.token) {
+                        if (anixSession) {
                             isFavorite ? setFavorite(false) : setFavorite(true);
                         } else {
                             showAuthModal = true;
@@ -313,6 +319,8 @@
             on:closeModal={() => (showNotAvaliableModal = false)}
         />
     {/if}
+{:catch}
+    <p role="status">Не удалось загрузить релиз</p>
 {/await}
 
 <style>

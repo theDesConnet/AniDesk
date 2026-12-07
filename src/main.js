@@ -6,15 +6,17 @@ const loadURL = serve({ directory: './public' });
 const fs = require('fs');
 const rpc = require("@xhayper/discord-rpc");
 const { initialize, trackEvent } = require("./aptabase/main");
-const { SibnetParser } = require('anixartjs');
+const { Anixart, SibnetParser } = require('anixartjs');
+const { apiHosts, methods } = require('./anixartBridge');
 /**
  * @type {BrowserWindow}
  */
 let mainWindow;
+let anixartConnection;
 
 const server = 'https://update.electronjs.org'
 const feed = `${server}/theDesConnet/AniDesk/${process.platform}-${process.arch}/${app.getVersion()}`
-const UserAgent = "AnixartApp/9.0 BETA 3-25021818 (Android 9; SDK 28; x86_64; ROG ASUS AI2201_B; ru)";
+const UserAgent = "AnixartApp/10.0-26090418 (Android 14; SDK 34; x86_64; OnePlus NE2210; ru)";
 const rpcClientId = '1372649290438148137';
 const SettingsPath = path.join(app.getPath("userData"), "settings.json");
 const DefaultSettings = {
@@ -134,7 +136,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       sandbox: true,
-      devTools: SettingsFirst.EnableDevTools
+      devTools: SettingsFirst.EnableDevTools,
+      additionalArguments: SettingsFirst.EnableDevTools ? ['--anidesk-log-api'] : [],
     },
     icon: "./public/assets/icons/anidesk-icon.png",
     show: false,
@@ -249,9 +252,50 @@ ipcMain.handle("window:leaveFullScreen", (_) => {
   mainWindow.setFullScreen(false);
 })
 
+ipcMain.handle("anixart:request", async (event, host, token, group, method, args) => {
+  const contents = mainWindow?.webContents;
+  const frame = event.senderFrame;
+  const appUrl = isDev() ? "http://localhost:8080/" : "app://-/";
+  if (!contents || event.sender !== contents || frame !== contents.mainFrame ||
+      !frame.url.startsWith(appUrl)) {
+    throw new Error("Invalid Anixart request sender");
+  }
+
+  if (!apiHosts.includes(host) || (token != null && typeof token !== "string") ||
+      !Object.hasOwn(methods, group) || !Object.hasOwn(methods[group], method) ||
+      !Array.isArray(args) || args.length > methods[group][method] ||
+      (group === "episode" && method === "watch" && args[2] != null && typeof args[2] !== "number")) {
+    throw new Error("Invalid Anixart request");
+  }
+
+  const sessionToken = token ?? undefined;
+  if (anixartConnection?.host !== host || anixartConnection.token !== sessionToken) {
+    anixartConnection = {
+      host,
+      token: sessionToken,
+      client: new Anixart({
+        baseUrl: `https://${host}`,
+        token: sessionToken,
+        throwOnAnixartError: false,
+      }),
+    };
+  }
+  try {
+    return await anixartConnection.client.endpoints[group][method](...args);
+  } catch (error) {
+    // Electron logs rejected IPC errors. SDK errors can include the response body.
+    const status = error?.status;
+    if (Number.isInteger(status)) {
+      const message = status >= 400 ? "Anixart HTTP error" : "Invalid Anixart response";
+      throw new Error(`${message} (HTTP ${status})`);
+    }
+    throw new Error("Anixart network request failed");
+  }
+});
+
 ipcMain.handle("sibnet:parse", async (_, link) => {
-  const res = await SibnetParser.getDirectLink(link);
-  return res;
+  const links = await SibnetParser.getDirectLinks(link);
+  return links?.unknown?.[0]?.src ?? null;
 })
 
 ipcMain.handle("winApi:openLink", (_, link) => {

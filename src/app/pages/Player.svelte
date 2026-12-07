@@ -29,7 +29,7 @@
     import { localStorageWritable } from "@babichjacob/svelte-localstorage";
     import PlayerGui from "../components/player/PlayerGUI.svelte";
     import { onMount, onDestroy } from "svelte";
-    import { AniLibriaParser, SibnetParser, KodikParser } from "anixartjs";
+    import { getEpisodePlayback } from "../episodePlayback.js";
     import { playerSettingsStore } from "../components/stores/pageHistory.js";
     import utils from "../utils";
 
@@ -290,68 +290,31 @@
         init();
     });
 
+    let playbackError = null;
+
     async function playVideo(episode) {
-        let avaliableQuality, link;
-        let source =
+        playbackError = null;
+        const source =
             typeof episode.source == "number"
-                ? args.episodes.find((x) => episode.source == x.source["@id"])
-                      .source
+                ? args.episodes.find((x) => episode.source === x.source?.id)?.source
                 : episode.source;
 
-        rememberPlaybackSelection(source);
-
-        switch (source.name) {
-            case "Kodik":
-                let aQ = {};
-                const kLinks = await KodikParser.getDirectLinks(episode.url);
-                for (const [key, value] of Object.entries(kLinks)) {
-                    aQ[key] = {
-                        src: value[0].src,
-                    };
-                }
-                avaliableQuality = aQ;
-                break;
-
-            case "Liberty":
-            case "Libria":
-                await utils.fallback(async (success) => {
-                    const aLinks = await AniLibriaParser.getDirectLinks(
-                        episode.url,
-                    );
-                    avaliableQuality = aLinks;
-
-                    success = true;
-                }, 3);
-                break;
-
-            case "Sibnet":
-                await utils.fallback(async (success) => {
-                    const link = await Sibnet.Parse(episode.url);
-                    if (!link) return;
-
-                    avaliableQuality = {
-                        "720": {
-                            src: link,
-                        },
-                    };
-
-                    success = true;
-                }, 3);
-                break;
+        const playback = await getEpisodePlayback(
+            episode.url, source?.name, playingSettings.defaultQuality,
+        ).catch(() => null);
+        if (!playback) {
+            playbackError = "Не удалось получить ссылку на серию";
+            return;
         }
 
-        const url =
-            avaliableQuality[String(playingSettings.defaultQuality)]?.src ??
-            avaliableQuality["720"]?.src;
+        rememberPlaybackSelection(source);
+        const { src: link, quality, qualities } = playback;
+        args.avaliableQuality = qualities;
+        args.currentQuality = quality;
 
-        args.avaliableQuality = avaliableQuality;
-
-        link = `${URL.canParse(url) ? url : `https:${url}`}`;
-
+        hls?.destroy();
+        hls = null;
         if (Hls.isSupported() && !new URL(link).pathname.endsWith(".mp4")) {
-            hls.detachMedia();
-            hls.destroy();
-
             hls = new Hls();
 
             hls.on(Hls.Events.BUFFER_APPENDING, (e, data) => {
@@ -369,17 +332,11 @@
 
         await video.play();
 
-        if (!playingSettings.disableHistory) {
-            anixApi.release.markEpisodeAsWatched(
-                args.release.id,
-                args.episodes[0].source.id,
-                currentEpisode.position,
-            );
-            anixApi.release.addToHistory(
-                args.release.id,
-                args.episodes[0].source.id,
-                currentEpisode.position,
-            );
+        if (anixSession && !playingSettings.disableHistory) {
+            Promise.all([
+                anixApi.episode.watch(args.release.id, source.id, episode.position),
+                anixApi.history.add(args.release.id, source.id, episode.position),
+            ]).catch(console.error);
         }
 
         analytics.trackEvent("play_anime", {
@@ -454,13 +411,11 @@
             ? qualitySrc
             : `https:${qualitySrc}`;
 
-        if (Hls.isSupported()) {
-            const currentTime = video.currentTime;
-            const isPausedNow = video.paused;
-
-            hls.detachMedia();
-            hls.destroy();
-
+        const currentTime = video.currentTime;
+        const isPausedNow = video.paused;
+        hls?.destroy();
+        hls = null;
+        if (Hls.isSupported() && !new URL(url).pathname.endsWith(".mp4")) {
             hls = new Hls();
 
             hls.on(Hls.Events.BUFFER_APPENDING, (e, data) => {
@@ -478,8 +433,11 @@
                 }
             });
         } else {
+            video.addEventListener("loadedmetadata", () => {
+                video.currentTime = currentTime;
+                if (!isPausedNow) video.play();
+            }, { once: true });
             video.src = url;
-            video.play();
         }
 
         if (avaliableGPU) await renderUpscale();
@@ -786,6 +744,9 @@
 </script>
 
 <div class="anidesk-player full">
+    {#if playbackError}
+        <p class="playback-error" role="status">{playbackError}</p>
+    {/if}
     <PlayerGui
         {playVideo}
         {args}
@@ -832,6 +793,18 @@
 </div>
 
 <style>
+    .playback-error {
+        position: absolute;
+        top: 3rem;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        color: white;
+        background: #222;
+        padding: 0.5rem 1rem;
+        border-radius: 6px;
+    }
+
     .full {
         width: 100%;
         height: 100%;

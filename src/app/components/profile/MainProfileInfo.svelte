@@ -13,11 +13,11 @@
 
     async function sendFriendRequest(p) {
         if (p.friend_status == null || p.friend_status == 1) {
-            profile.friend_status = (await anixApi.profile.sendFriendRequest(profile.id)).friend_status;
+            profile.friend_status = (await anixApi.profileFriends.send(profile.id)).friend_status;
 
             if (profile.friend_status == 2) dispatch("updateProfile");
         } else {
-            profile.friend_status = (await anixApi.profile.removeFriendRequest(profile.id)).friend_status;
+            profile.friend_status = (await anixApi.profileFriends.remove(profile.id)).friend_status;
         }
     }
 </script>

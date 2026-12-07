@@ -11,11 +11,11 @@
 
     let page = 0;
     let allData = [];
-    let firstData = anixApi.release.getRelatedReleases(args.id, page);
+    let firstData = anixApi.related.get(args.id, page);
     let updateInfo = false
 
     async function getRelatedPage() {
-        const data = await anixApi.release.getRelatedReleases(args.id, page);
+        const data = await anixApi.related.get(args.id, page);
         allData = allData.concat(data.content);
         updateInfo = false;
     }

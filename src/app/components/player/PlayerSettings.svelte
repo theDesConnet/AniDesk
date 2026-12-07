@@ -46,7 +46,7 @@
                     }}
                 >
                     <span class="btn-title">Качество:</span>
-                    <span>{currentSettings.currentQuality}p →</span>
+                    <span>{currentSettings.currentQuality === "unknown" ? "Не указано" : `${currentSettings.currentQuality}p`} →</span>
                 </button>
                 <div class="player-settings-element" class:disabled={!upscaleSettings.enabled || !avaliableGPU}>
                     <span class="btn-title">Улучшение качества:</span>
@@ -105,7 +105,7 @@
                             page = 0;
                         }}
                     >
-                        {option}p
+                        {option === "unknown" ? "Не указано" : `${option}p`}
                     </button>
                 {/each}
             </div>

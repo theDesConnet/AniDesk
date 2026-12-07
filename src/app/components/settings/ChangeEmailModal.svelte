@@ -3,70 +3,78 @@
     import TextboxElement from "./TextboxElement.svelte";
     import BaseMainButton from "../buttons/BaseMainButton.svelte";
     import InfoElement from "./InfoElement.svelte";
-    import { localStorageWritable } from "@babichjacob/svelte-localstorage";
 
     const dispatch = createEventDispatcher();
-
-    let utoken;
-
-    const user_token = localStorageWritable("user_token", null);
-    user_token.subscribe((value) => (utoken = JSON.parse(value)));
 
     export let showed;
     dispatch("setTitle", "Смена почты");
 
     let isSaving = false;
 
-    let state = 0;
-
     let unsavedParams = {
-        currentPassword: null,
-        oldEmail: null,
-        newEmail: null,
+        currentPassword: "",
+        oldEmail: "",
+        newEmail: "",
     };
 
-    let emailHint = null;
+    const emailHint = profileSettings.main?.email_hint;
+    let confirmation = null;
+    let code = "";
     let warn = null;
 
-    async function confirmPassword() {
-        isSaving = true;
+    async function changeEmail() {
+        const newEmail = unsavedParams.newEmail.trim();
+        const currentEmail = unsavedParams.oldEmail.trim();
+        if (!newEmail || !currentEmail || !unsavedParams.currentPassword) {
+            warn = "Заполните все поля";
+            return;
+        }
 
-        const res = await anixApi.settings.confirmChangeEmail(
-            unsavedParams.currentPassword,
-        );
-        if (res.code == 0) {
-            emailHint = res.emailHint;
-            warn = null;
-            isSaving = false;
-            state = 1;
-        } else {
-            warn = "Неверный пароль";
+        warn = null;
+        isSaving = true;
+        try {
+            const result = await anixApi.profilePreference.changeEmail({
+                current_password: unsavedParams.currentPassword,
+                current_email: currentEmail,
+                new_email: newEmail,
+            });
+            if (result.code === 0 && result.hash) {
+                confirmation = { new_email: newEmail, hash: result.hash };
+                unsavedParams.currentPassword = "";
+            } else {
+                warn = "Не удалось отправить код. Проверьте почту и пароль.";
+            }
+        } catch {
+            warn = "Не удалось отправить код";
+        } finally {
             isSaving = false;
         }
     }
 
-    async function changeEmail() {
-        isSaving = true;
-
-        if (
-            unsavedParams.oldEmail == null ||
-            unsavedParams.newEmail == null
-        ) {
-            warn = "Заполните все поля";
-            isSaving = false;
+    async function verifyEmail() {
+        if (!/^\d+$/.test(code.trim())) {
+            warn = "Введите код из письма";
             return;
         }
 
-        const res = await anixApi.settings.changeEmail({
-            password: unsavedParams.currentPassword,
-            oldEmail: unsavedParams.oldEmail,
-            newEmail: unsavedParams.newEmail,
-        }
-        );
-        if (res.code == 0) {
-            dispatch("closeModal");
-        } else {
-            warn = "Не удалось сменить пароль";
+        warn = null;
+        isSaving = true;
+        try {
+            const result = await anixApi.profilePreference.changeEmailVerify({
+                ...confirmation,
+                code: Number(code.trim()),
+            });
+            if (result.code === 0) {
+                anixApi.profilePreference.my().then((settings) => {
+                    if (settings.code === 0) profileSettings.main = settings;
+                }).catch(console.error);
+                dispatch("closeModal");
+            } else {
+                warn = "Не удалось подтвердить код. Проверьте его или запросите новый.";
+            }
+        } catch {
+            warn = "Не удалось подтвердить смену почты";
+        } finally {
             isSaving = false;
         }
     }
@@ -83,7 +91,7 @@
                     type="warning"
                 />
             {/if}
-            {#if state === 0}
+            {#if !confirmation}
                 <TextboxElement
                     title="Текущий пароль"
                     type="password"
@@ -93,19 +101,10 @@
                     required={true}
                     disabled={isSaving}
                 />
-                <BaseMainButton
-                    style="primary"
-                    type="submit"
-                    isLoading={isSaving}
-                    disabled={isSaving}
-                    borderRadius={6}
-                    onClickCallback={async () => await confirmPassword()}
-                    width="80%">Подтвердить пароль</BaseMainButton
-                >
-            {:else if state === 1}
                 <TextboxElement
                     title="Текущая почта"
-                    placeholder="Подсказка: {emailHint}"
+                    type="email"
+                    placeholder={emailHint ?? "Текущая почта"}
                     onChangeCallback={(e) =>
                         (unsavedParams.oldEmail = e.target.value)}
                     required={true}
@@ -113,6 +112,7 @@
                 />
                 <TextboxElement
                     title="Новая почта"
+                    type="email"
                     placeholder="myemail@example.com"
                     onChangeCallback={(e) =>
                         (unsavedParams.newEmail = e.target.value)}
@@ -125,8 +125,36 @@
                     isLoading={isSaving}
                     disabled={isSaving}
                     borderRadius={6}
-                    onClickCallback={async () => await changeEmail()}
-                    width="80%">Изменить почту</BaseMainButton
+                    onClickCallback={changeEmail}
+                    width="80%">Отправить код</BaseMainButton
+                >
+            {:else}
+                <TextboxElement
+                    title="Код из письма"
+                    placeholder={confirmation.new_email}
+                    onChangeCallback={(e) => (code = e.target.value)}
+                    required={true}
+                    disabled={isSaving}
+                />
+                <BaseMainButton
+                    style="primary"
+                    type="submit"
+                    isLoading={isSaving}
+                    disabled={isSaving}
+                    borderRadius={6}
+                    onClickCallback={verifyEmail}
+                    width="80%">Подтвердить смену почты</BaseMainButton
+                >
+                <BaseMainButton
+                    style="primary"
+                    disabled={isSaving}
+                    borderRadius={6}
+                    onClickCallback={() => {
+                        confirmation = null;
+                        code = "";
+                        warn = null;
+                    }}
+                    width="80%">Вернуться к данным</BaseMainButton
                 >
             {/if}
         </div>

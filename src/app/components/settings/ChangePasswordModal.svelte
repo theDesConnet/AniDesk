@@ -3,14 +3,8 @@
     import TextboxElement from "./TextboxElement.svelte";
     import BaseMainButton from "../buttons/BaseMainButton.svelte";
     import InfoElement from "./InfoElement.svelte";
-    import { localStorageWritable } from "@babichjacob/svelte-localstorage";
 
     const dispatch = createEventDispatcher();
-
-    let utoken;
-
-    const user_token = localStorageWritable("user_token", null);
-    user_token.subscribe((value) => (utoken = JSON.parse(value)));
 
     export let showed;
     dispatch("setTitle", "Смена пароля");
@@ -40,14 +34,20 @@
             return;
         }
 
-        const res = await anixApi.settings.changePassword(unsavedParams.currentPassword, unsavedParams.newPassword);
-        if (res.code == 0) {
-            utoken.token = res.token;
-            user_token.set(JSON.stringify(utoken));
-            anixApi.client.token = res.token;
-            dispatch("closeModal");
-        } else {
+        try {
+            const res = await anixApi.profilePreference.changePassword({
+                current_password: unsavedParams.currentPassword,
+                new_password: unsavedParams.newPassword,
+            });
+            if (res.code === 0 && res.token) {
+                setAnixSession({ ...anixSession, token: res.token });
+                dispatch("closeModal");
+            } else {
+                warn = "Не удалось сменить пароль";
+            }
+        } catch {
             warn = "Не удалось сменить пароль";
+        } finally {
             isSaving = false;
         }
 

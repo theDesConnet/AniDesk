@@ -82,11 +82,11 @@
                 <button
                     class="dropdown-bookmark-element flex-row"
                     onclick={async () => {
-                        if (anixApi.client.token) {
-                            await anixApi.release.addToProfileList(
-                                release.id,
-                                b.type,
-                            );
+                        if (anixSession) {
+                            const result = await anixApi.profileList.add(
+                                release.id, b.type,
+                            ).catch(() => null);
+                            if (result?.code !== 0) return;
                             document
                                 .querySelector(".dropdown-bookmark")
                                 .classList.toggle("hide");

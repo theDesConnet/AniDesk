@@ -24,8 +24,10 @@ contextBridge.exposeInMainWorld('elecWindow', {
   enterFullscreen: () => ipcRenderer.invoke('window:enterFullScreen'),
 });
 
-contextBridge.exposeInMainWorld('netElec', {
-  fetch: (url, requestInfo) => ipcRenderer.invoke('netElec:fetch', url, requestInfo),
+contextBridge.exposeInMainWorld('anixartBridge', {
+  logRequests: process.argv.includes('--anidesk-log-api'),
+  request: (host, token, group, method, args) =>
+    ipcRenderer.invoke('anixart:request', host, token, group, method, args),
 });
 
 contextBridge.exposeInMainWorld('prc', {

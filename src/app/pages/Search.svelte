@@ -18,7 +18,11 @@
         firstData = anixApi.search.releases({
             query: args.query,
             searchBy: 0,
-            page: 0,
+        }, 0).then(result => {
+            if (result.code !== 0 || !Array.isArray(result.releases ?? result.content)) {
+                throw new Error("Anixart search failed");
+            }
+            return result;
         });
     }
 
@@ -102,9 +106,11 @@
                 on:closeModal={() => (relatedModalShowed = false)}
             />
         {/if}
-        {#each data.releases as r}
+        {#each data.releases ?? data.content ?? [] as r}
             <AnimeFullRowCard anime={r} />
         {/each}
+    {:catch}
+        <p class="title" role="status">Не удалось выполнить поиск</p>
     {/await}
 </div>
 
