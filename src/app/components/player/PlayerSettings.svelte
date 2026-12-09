@@ -14,16 +14,11 @@
     let page = 0;
     let transitionDirection = 1;
 
-    let upscaleSettings;
-
     const upscaleSettingsRaw = localStorageWritable(
         "upscaleSettings",
         utils.upscaleDefaultSettings,
     );
 
-    upscaleSettingsRaw.subscribe((value) => {
-        upscaleSettings = value;
-    });
 </script>
 
 {#if isShow}
@@ -48,10 +43,10 @@
                     <span class="btn-title">Качество:</span>
                     <span>{currentSettings.currentQuality === "unknown" ? "Не указано" : `${currentSettings.currentQuality}p`} →</span>
                 </button>
-                <div class="player-settings-element" class:disabled={!upscaleSettings.enabled || !avaliableGPU}>
+                <div class="player-settings-element" class:disabled={!$upscaleSettingsRaw.enabled || !avaliableGPU}>
                     <span class="btn-title">Улучшение качества:</span>
                     <SliderButton
-                        disabled={!upscaleSettings.enabled || !avaliableGPU}
+                        disabled={!$upscaleSettingsRaw.enabled || !avaliableGPU}
                         value={!avaliableGPU ? false : currentSettings.upscaleEnabled}
                         onClickCallback={(value) => changeUpscale(value)}
                     />

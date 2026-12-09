@@ -10,7 +10,7 @@
                     setTimeout(() => showToast = false, 2000);
                 })
                 .catch(err => {
-                    console.error("Ошибка при копировании:", err);
+                    console.error("Не удалось скопировать ссылку");
                 });
         } else {
             winApi.openLink(url);

@@ -89,6 +89,37 @@
 
         return "Скоро";
     }
+
+    const releaseNoteTags = new Set([
+        "p", "div", "br", "b", "strong", "i", "em", "u", "s", "del", "ul",
+        "ol", "li", "blockquote", "pre", "code", "small", "sub", "sup",
+    ]);
+
+    function renderReleaseNote(element, html) {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+
+        // Only recreate text and formatting elements. Attributes and embedded content are discarded.
+        function appendFormatting(parent, nodes) {
+            for (const node of nodes) {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    parent.append(node.data);
+                } else if (node.nodeType === Node.ELEMENT_NODE &&
+                    node.namespaceURI === "http://www.w3.org/1999/xhtml") {
+                    const tag = node.localName;
+                    if (releaseNoteTags.has(tag)) {
+                        const child = document.createElement(tag);
+                        appendFormatting(child, node.childNodes);
+                        parent.append(child);
+                    } else if (tag === "span" || tag === "a") {
+                        appendFormatting(parent, node.childNodes);
+                    }
+                }
+            }
+        }
+
+        appendFormatting(element, template.content.childNodes);
+    }
 </script>
 
 {#await release}
@@ -218,9 +249,7 @@
                     <AgeRate ageRate={r.release.age_rating} />
                 </div>
                 {#if r.release.note}
-                    <div class="release-note flex-column">
-                        {@html r.release.note}
-                    </div>
+                    <div class="release-note flex-column" use:renderReleaseNote={r.release.note}></div>
                 {/if}
                 <div class="release-description">{r.release.description}</div>
                 <div class="flex-row">

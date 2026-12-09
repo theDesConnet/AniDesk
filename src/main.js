@@ -1,27 +1,30 @@
-const { app, BrowserWindow, ipcMain, net, autoUpdater, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, autoUpdater, dialog } = require('electron')
 const path = require('node:path')
-const o = require('openurl');
+const fs = require('fs');
+
+const isSquirrelInstall = process.platform === 'win32' && app.isPackaged &&
+  fs.existsSync(path.resolve(path.dirname(process.execPath), '..', 'Update.exe'));
+if (isSquirrelInstall && require('electron-squirrel-startup')) return;
+
+const { randomUUID } = require('node:crypto');
 const serve = require('electron-serve').default;
 const loadURL = serve({ directory: './public' });
-const fs = require('fs');
 const rpc = require("@xhayper/discord-rpc");
-const { initialize, trackEvent } = require("./aptabase/main");
-const { Anixart, SibnetParser } = require('anixartjs');
-const { apiHosts, methods } = require('./anixartBridge');
+const { setAnalyticsEnabled, trackEvent } = require("./aptabase/main");
+const { Anixart, KodikParser, SibnetParser, AniLibriaParser } = require('anixartjs');
+const [sdkMajor, sdkMinor, sdkPatch] = require('anixartjs/package.json').version.split('.').map(Number);
+const { isBoolean, isText, isRecord, apiHosts, validArguments } = require('./anixartBridge');
 /**
  * @type {BrowserWindow}
  */
 let mainWindow;
 let anixartConnection;
 
-const server = 'https://update.electronjs.org'
-const feed = `${server}/theDesConnet/AniDesk/${process.platform}-${process.arch}/${app.getVersion()}`
-const UserAgent = "AnixartApp/10.0-26090418 (Android 14; SDK 34; x86_64; OnePlus NE2210; ru)";
 const rpcClientId = '1372649290438148137';
 const SettingsPath = path.join(app.getPath("userData"), "settings.json");
 const DefaultSettings = {
   AutoUpdate: true,
-  EnableAnalytics: true,
+  EnableAnalytics: false,
   EnableRPC: false,
   EnableDevTools: false
 };
@@ -40,59 +43,109 @@ if (process.platform === 'linux') {
 
 const discordRpcClient = new rpc.Client({
   clientId: rpcClientId,
-  transport: 'ipc'
+  transport: { type: 'ipc' }
 })
 
 discordRpcClient.on('ready', () => {
   console.log("[RPC] Hooked!");
 });
 
-const SettingsFirst = fs.existsSync(SettingsPath) ? JSON.parse(fs.readFileSync(SettingsPath)) : DefaultSettings;
+const settingsValidators = {
+  ...Object.fromEntries(Object.keys(DefaultSettings).map(key => [key, isBoolean])),
+  PlayerSaveUserVolumeEnabled: isBoolean,
+  PlayerLastVolume: value => Number.isFinite(value) && value >= 0 && value <= 1,
+};
 
-if (SettingsFirst.AutoUpdate) {
-  autoUpdater.on("checking-for-update", () => {
-    console.log("checking-for-update");
-  });
+let invalidSettingsFile = false;
+let settingsReadFailed = false;
 
-  autoUpdater.on("update-available", () => {
-    console.log("update-available");
-  });
-
-  autoUpdater.on("update-not-available", () => {
-    console.log("update-not-available");
-  });
-
-  autoUpdater.on('error', (message) => {
-    console.error('There was a problem updating the application')
-    console.error(message)
-  })
-
-  autoUpdater.on('update-downloaded', (event, releaseNotes, releaseName) => {
-    const dialogOpts = {
-      type: 'info',
-      buttons: ['Перезапустить', 'Позже'],
-      title: 'Обновление AniDesk',
-      message: process.platform === 'win32' ? releaseNotes : releaseName,
-      detail:
-        'Новая версия была скачана, перезапустите приложение для установки.'
+function readSettings() {
+  const values = { ...DefaultSettings };
+  try {
+    const saved = JSON.parse(fs.readFileSync(SettingsPath, 'utf8').replace(/^\uFEFF/, ''));
+    if (!isRecord(saved)) throw new SyntaxError("Invalid settings format");
+    for (const [key, validate] of Object.entries(settingsValidators)) {
+      if (validate(saved[key])) values[key] = saved[key];
     }
-
-    dialog.showMessageBox(dialogOpts).then((returnValue) => {
-      if (returnValue.response === 0) autoUpdater.quitAndInstall()
-    })
-  })
-
-  autoUpdater.setFeedURL(feed);
-  autoUpdater.checkForUpdates();
+  } catch (error) {
+    if (error.code === 'ENOENT') return values;
+    if (error instanceof SyntaxError) {
+      invalidSettingsFile = true;
+      console.warn("[Settings] Invalid settings file. Using defaults");
+    } else {
+      settingsReadFailed = true;
+      console.warn("[Settings] Could not read settings");
+    }
+  }
+  return values;
 }
 
-if (require('electron-squirrel-startup')) app.quit();
+function writeSettings(values) {
+  if (settingsReadFailed) throw new Error("Settings file could not be read");
+  const temporaryPath = SettingsPath + "." + randomUUID() + ".tmp";
+  let temporaryCreated = false;
+  try {
+    fs.mkdirSync(path.dirname(SettingsPath), { recursive: true });
+    const fd = fs.openSync(temporaryPath, 'wx', 0o600);
+    temporaryCreated = true;
+    try {
+      fs.writeFileSync(fd, JSON.stringify(values));
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (invalidSettingsFile) {
+      fs.copyFileSync(SettingsPath, SettingsPath + "." + randomUUID() + ".corrupt", fs.constants.COPYFILE_EXCL);
+    }
+    fs.renameSync(temporaryPath, SettingsPath);
+    invalidSettingsFile = false;
+  } finally {
+    if (temporaryCreated) fs.rmSync(temporaryPath, { force: true });
+  }
+}
+
+let settings = readSettings();
+const SettingsFirst = settings;
+
+function checkForUpdates() {
+  // Squirrel still holds its installation lock on the first launch.
+  if (!isSquirrelInstall || !SettingsFirst.AutoUpdate || process.argv.includes('--squirrel-firstrun')) return;
+
+  autoUpdater.on('update-available', () => console.log('[Update] Downloading update'));
+  autoUpdater.on('update-not-available', () => console.log('[Update] No update available'));
+  autoUpdater.on('error', () => console.warn('[Update] Update check or download failed'));
+
+  autoUpdater.once('update-downloaded', async (_event, _releaseNotes, releaseName) => {
+    try {
+      const { response } = await dialog.showMessageBox({
+        type: 'info',
+        buttons: ['Перезапустить', 'Позже'],
+        title: 'Обновление AniDesk',
+        message: releaseName || 'Доступна новая версия',
+        detail: 'Новая версия была скачана, перезапустите приложение для установки.',
+      });
+      if (response === 0) autoUpdater.quitAndInstall();
+    } catch {
+      console.warn('[Update] Could not prompt for or install the update');
+    }
+  });
+
+  try {
+    autoUpdater.setFeedURL({
+      url: 'https://update.electronjs.org/theDesConnet/AniDesk/win32-' + process.arch + '/' + app.getVersion(),
+    });
+    autoUpdater.checkForUpdates();
+  } catch {
+    console.warn('[Update] Could not start update check');
+  }
+}
 
 const isFirstInstance = app.requestSingleInstanceLock();
 
 if (!isFirstInstance) {
   app.quit();
 } else {
+  app.whenReady().then(checkForUpdates);
   app.on('second-instance', () => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
@@ -101,27 +154,60 @@ if (!isFirstInstance) {
   });
 }
 
-if (SettingsFirst.EnableRPC) discordRpcClient.login().catch(console.error);
-
-if (SettingsFirst.EnableAnalytics) {
-  initialize("A-EU-5850138901");
-  trackEvent("app_started");
+if (SettingsFirst.EnableRPC) {
+  discordRpcClient.login().catch(() => console.warn("[RPC] Discord is unavailable"));
 }
+
+setAnalyticsEnabled(SettingsFirst.EnableAnalytics);
+trackEvent("app_started");
 
 function isDev() {
   return !app.isPackaged;
 }
 
-function UpsertKeyValue(obj, keyToChange, value) {
-  const keyToChangeLower = keyToChange.toLowerCase();
-  for (const key of Object.keys(obj)) {
-    if (key.toLowerCase() === keyToChangeLower) {
-      obj[key] = value;
-      return;
-    }
-  }
+function isAppUrl(value) {
+  const url = URL.canParse(value) && new URL(value);
+  return url && !url.username && !url.password && (isDev()
+    ? url.protocol === 'http:' && url.origin === 'http://localhost:8080'
+    : url.protocol === 'app:' && url.host === '-');
+}
 
-  obj[keyToChange] = value;
+function handle(channel, callback) {
+  ipcMain.handle(channel, (event, ...args) => {
+    const contents = mainWindow?.webContents;
+    const frame = event.senderFrame;
+    if (!contents || !frame || event.sender !== contents || frame !== contents.mainFrame ||
+        !isAppUrl(frame.url)) {
+      throw new Error("Invalid IPC sender");
+    }
+    return callback(...args);
+  });
+}
+
+function httpsUrl(value) {
+  if (!isText(value, 2081) || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password ? url : null;
+}
+
+function isActivity(activity) {
+  if (!isRecord(activity) || activity.type !== 3) return false;
+  return Object.entries(activity).every(([key, value]) => {
+    switch (key) {
+      case 'type': return value === 3;
+      case 'state':
+      case 'details':
+      case 'largeImageKey':
+      case 'largeImageText': return isText(value, 128);
+      case 'instance': return isBoolean(value);
+      case 'startTimestamp':
+      case 'endTimestamp': return Number.isFinite(value) && value >= 0 && value <= 8640000000000000;
+      case 'buttons': return Array.isArray(value) && value.length <= 2 && value.every(button =>
+        isRecord(button) && Object.keys(button).length === 2 &&
+        isText(button.label, 32) && isText(button.url, 512) && httpsUrl(button.url));
+      default: return false;
+    }
+  });
 }
 
 function createWindow() {
@@ -135,6 +221,8 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
       sandbox: true,
       devTools: SettingsFirst.EnableDevTools,
       additionalArguments: SettingsFirst.EnableDevTools ? ['--anidesk-log-api'] : [],
@@ -142,6 +230,14 @@ function createWindow() {
     icon: "./public/assets/icons/anidesk-icon.png",
     show: false,
   });
+
+  const contents = mainWindow.webContents;
+  function restrictNavigation(event) {
+    if (!isAppUrl(event.url)) event.preventDefault();
+  }
+  contents.on('will-frame-navigate', restrictNavigation);
+  contents.on('will-redirect', restrictNavigation);
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   if (isDev()) {
     mainWindow.loadURL('http://localhost:8080/');
@@ -156,37 +252,6 @@ function createWindow() {
   mainWindow.once('ready-to-show', async () => {
     mainWindow.show()
   });
-
-  mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
-    (details, callback) => {
-      const { url, requestHeaders } = details;
-      const host = new URL(url).host;
-
-      UpsertKeyValue(requestHeaders, 'Referer', null);
-      UpsertKeyValue(requestHeaders, 'Access-Control-Allow-Origin', ['*']);
-
-      if (host == "video.sibnet.ru") {
-        UpsertKeyValue(requestHeaders, 'Referer', url);
-      }
-
-      if (host !== "kodikplayer.com" && host !== "video.sibnet.ru") {
-        UpsertKeyValue(requestHeaders, 'sec-ch-ua-platform', "Android");
-        UpsertKeyValue(requestHeaders, 'sec-ch-ua-mobile', "?1");
-        UpsertKeyValue(requestHeaders, 'sec-ch-ua', "AnixartApp");
-        UpsertKeyValue(requestHeaders, 'User-Agent', UserAgent)
-      };
-      callback({ requestHeaders });
-    },
-  );
-
-  mainWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
-    const { responseHeaders } = details;
-    UpsertKeyValue(responseHeaders, 'Access-Control-Allow-Origin', ['*']);
-    UpsertKeyValue(responseHeaders, 'Access-Control-Allow-Headers', ['*']);
-    callback({
-      responseHeaders,
-    });
-  });
 }
 
 app.on('ready', createWindow);
@@ -199,36 +264,34 @@ app.on('activate', function () {
   if (mainWindow === null) createWindow()
 });
 
-app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
-  event.preventDefault();
-  callback(true);
-})
+handle("analytics:trackEvent", trackEvent);
 
-ipcMain.handle("analytics:trackEvent", (_, eventName, props) => {
-  trackEvent(eventName, props);
-})
-ipcMain.handle("settings:get", (_, key) => {
-  const settings = fs.existsSync(SettingsPath) ? JSON.parse(fs.readFileSync(SettingsPath)) : DefaultSettings;
+handle("settings:get", (key) => {
+  if (typeof key !== "string" || !Object.hasOwn(settingsValidators, key)) throw new Error("Invalid setting");
+  return settings[key] ?? null;
+});
 
-  return settings?.[key] ?? null;
-})
+handle("settings:set", (key, value) => {
+  if (typeof key !== "string" || !Object.hasOwn(settingsValidators, key) || !settingsValidators[key](value)) {
+    throw new Error("Invalid setting");
+  }
+  const next = { ...settings, [key]: value };
+  try {
+    writeSettings(next);
+  } catch {
+    throw new Error("Could not save settings");
+  }
+  settings = next;
+  if (key === "EnableAnalytics") setAnalyticsEnabled(value);
+});
 
-ipcMain.handle("settings:set", (_, key, value) => {
-  const settings = fs.existsSync(SettingsPath) ? JSON.parse(fs.readFileSync(SettingsPath)) : DefaultSettings;
+handle("settings:getAll", () => settings);
 
-  settings[key] = value;
-  fs.writeFileSync(SettingsPath, JSON.stringify(settings));
-})
-
-ipcMain.handle("settings:getAll", (_) => {
-  return fs.existsSync(SettingsPath) ? JSON.parse(fs.readFileSync(SettingsPath)) : DefaultSettings;
-})
-
-ipcMain.handle("window:minimize", (_) => {
+handle("window:minimize", () => {
   mainWindow.minimize();
 });
 
-ipcMain.handle("window:maximize", (_) => {
+handle("window:maximize", () => {
   if (mainWindow.isMaximized()) {
     mainWindow.unmaximize();
   } else {
@@ -236,35 +299,25 @@ ipcMain.handle("window:maximize", (_) => {
   }
 });
 
-ipcMain.handle("window:close", (_) => {
+handle("window:close", () => {
   mainWindow.close();
 });
 
-ipcMain.handle("window:getSize", (_) => {
+handle("window:getSize", () => {
   return mainWindow.getSize();
 });
 
-ipcMain.handle("window:enterFullScreen", (_) => {
+handle("window:enterFullScreen", () => {
   mainWindow.setFullScreen(true);
 })
 
-ipcMain.handle("window:leaveFullScreen", (_) => {
+handle("window:leaveFullScreen", () => {
   mainWindow.setFullScreen(false);
 })
 
-ipcMain.handle("anixart:request", async (event, host, token, group, method, args) => {
-  const contents = mainWindow?.webContents;
-  const frame = event.senderFrame;
-  const appUrl = isDev() ? "http://localhost:8080/" : "app://-/";
-  if (!contents || event.sender !== contents || frame !== contents.mainFrame ||
-      !frame.url.startsWith(appUrl)) {
-    throw new Error("Invalid Anixart request sender");
-  }
-
-  if (!apiHosts.includes(host) || (token != null && typeof token !== "string") ||
-      !Object.hasOwn(methods, group) || !Object.hasOwn(methods[group], method) ||
-      !Array.isArray(args) || args.length > methods[group][method] ||
-      (group === "episode" && method === "watch" && args[2] != null && typeof args[2] !== "number")) {
+handle("anixart:request", async (host, token, group, method, args) => {
+  if (!apiHosts.includes(host) || (token != null && !isText(token, 4096)) ||
+      !validArguments(group, method, args)) {
     throw new Error("Invalid Anixart request");
   }
 
@@ -293,21 +346,89 @@ ipcMain.handle("anixart:request", async (event, host, token, group, method, args
   }
 });
 
-ipcMain.handle("sibnet:parse", async (_, link) => {
-  const links = await SibnetParser.getDirectLinks(link);
-  return links?.unknown?.[0]?.src ?? null;
-})
+let activeMediaRequests = 0;
 
-ipcMain.handle("winApi:openLink", (_, link) => {
-  o.open(link);
+function handleMediaParser(channel, parser, allowRequest, allowRedirects = false) {
+  handle(channel, async (link) => {
+    // Older SDKs ignore options.fetch and would issue unchecked requests.
+    if (!(sdkMajor === 1 && (sdkMinor > 3 || (sdkMinor === 3 && sdkPatch >= 1)))) {
+      throw new Error("Media parsing requires AnixartJS 1.3.1 or later in the 1.x series");
+    }
+    const page = httpsUrl(link);
+    if (!page) throw new Error("Invalid media URL");
+    if (activeMediaRequests >= 4) throw new Error("Too many media requests");
+
+    activeMediaRequests++;
+    try {
+      return await parser.getDirectLinks(page.href, {
+        timeoutMs: 8000,
+        fetch: async (input, init) => {
+          let url = new URL(input);
+          for (let redirects = 0; ; redirects++) {
+            init?.signal?.throwIfAborted();
+            if (url.username || url.password || !allowRequest(url, page)) {
+              throw new Error("Invalid media request URL");
+            }
+
+            const response = await fetch(url, { ...init, redirect: allowRedirects ? 'manual' : 'error' });
+            if (!allowRedirects || ![301, 302, 303, 307, 308].includes(response.status)) return response;
+
+            const location = response.headers.get('location');
+            await response.body?.cancel();
+            if (!location || redirects === 2) throw new Error("Invalid media redirect");
+            url = new URL(location, url);
+          }
+        },
+      });
+    } catch (error) {
+      if (Number.isInteger(error?.status)) throw new Error("Media request returned HTTP " + error.status);
+      throw new Error("Could not resolve media links");
+    } finally {
+      activeMediaRequests--;
+    }
+  });
+}
+
+handleMediaParser("mediaParser:kodik", KodikParser, (url, page) =>
+  url.origin === 'https://kodikplayer.com' &&
+  (url.href === page.href
+    ? /^\/(?:seria|serial|video)\/[^/]+\/[^/]+\/\d+p\/?$/.test(url.pathname)
+    : url.pathname === '/ftor'));
+
+handleMediaParser("mediaParser:sibnet", SibnetParser, (url, page) =>
+  url.origin === 'https://video.sibnet.ru' && page.origin === url.origin &&
+  page.pathname === '/shell.php' &&
+  (url.href === page.href || url.pathname.startsWith('/v/')), true);
+
+handleMediaParser("mediaParser:libria", AniLibriaParser, url =>
+  url.origin === 'https://aniliberty.top' && /^\/api\/v1\/anime\/releases\/\d+$/.test(url.pathname));
+
+handle("winApi:openLink", async (link) => {
+  const url = httpsUrl(link);
+  if (!url) throw new Error("Invalid external URL");
+  try {
+    await shell.openExternal(url.href);
+  } catch {
+    throw new Error("Could not open external URL");
+  }
 });
 
-ipcMain.handle("discordRPC:setActivity", (_, activity) => {
-  if (SettingsFirst.EnableRPC) discordRpcClient.user?.setActivity(activity).then(() => console.log("[RPC] Activity set!")).catch(console.error);
-  else console.log("[RPC] Disabled");
+handle("discordRPC:setActivity", async (activity) => {
+  if (!SettingsFirst.EnableRPC || !discordRpcClient.isConnected || !discordRpcClient.user) return false;
+  if (!isActivity(activity)) {
+    console.warn("[RPC] Invalid activity");
+    return false;
+  }
+  try {
+    await discordRpcClient.user.setActivity(activity);
+    return true;
+  } catch {
+    console.warn("[RPC] Could not update activity");
+    return false;
+  }
 });
 
-ipcMain.handle("prc:getVersions", (_) => {
+handle("prc:getVersions", () => {
   return {
     chrome: process.versions.chrome,
     electron: process.versions.electron,

@@ -34,19 +34,6 @@
         }
     }
 
-    function getNotificationText(notification) {
-        switch (notification.type) {
-            case "myCollection":
-                return `Новый комментарий в вашей коллекции <b>"${notification.collection_comment.collection.title}"</b> от пользователя <b>${notification.collection_comment.profile.login}</b>: ${notification.collection_comment.message}`;
-            case "relatedRelease":
-                return notification.release?.title_ru
-                    ? `Появился новый связанный релиз <b>"${notification.release.title_ru}"</b>`
-                    : "Появился новый связанный релиз";
-            case "friend":
-                return `Новый запрос в друзья от <b>"${notification.by_profile.login}"</b>`;
-        }
-    }
-
     function notificationClick(e, notification) {
         switch (notification.type) {
             case "myCollection":
@@ -127,9 +114,20 @@
                         class="notification-icon"
                     />
                     <div class="flex-column notification-content">
-                        <span class="notification-text"
-                            >{@html getNotificationText(notification)}</span
-                        >
+                        <span class="notification-text">
+                            {#if notification.type === "myCollection"}
+                                Новый комментарий в вашей коллекции
+                                <b>"{notification.collection_comment.collection.title}"</b>
+                                от пользователя <b>{notification.collection_comment.profile.login}</b>:
+                                {notification.collection_comment.message}
+                            {:else if notification.type === "relatedRelease"}
+                                Появился новый связанный релиз{#if notification.release?.title_ru}
+                                    {" "}<b>"{notification.release.title_ru}"</b>
+                                {/if}
+                            {:else if notification.type === "friend"}
+                                Новый запрос в друзья от <b>"{notification.by_profile.login}"</b>
+                            {/if}
+                        </span>
                         <span class="notification-date"
                             >{utils.returnTimeString(
                                 notification.timestamp * 1000,

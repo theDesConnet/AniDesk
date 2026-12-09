@@ -1,39 +1,84 @@
-// Maximum positional arguments per method. SDK request options stay in the main process.
+function isText(value, maxLength) {
+  return typeof value === "string" && value.length <= maxLength;
+}
+
+function isBoolean(value) {
+  return typeof value === "boolean";
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+const text = value => isText(value, 1024);
+const number = value => Number.isSafeInteger(value) && value >= 0;
+const page = value => value === undefined || number(value);
+const optionalBoolean = value => value === undefined || isBoolean(value);
+const optionalFilterId = value => value == null || number(value);
+const privacy = value => [0, 1, 2].includes(value);
+const contactPrivacy = value => [0, 1].includes(value);
+const fields = (value, validators) => isRecord(value) &&
+  Object.keys(value).every(key => Object.hasOwn(validators, key)) &&
+  Object.entries(validators).every(([key, validate]) => validate(value[key]));
+
 const methods = {
-  auth: { signIn: 1 },
-  channel: { blog: 1 },
-  collection: { all: 3, get: 1, releases: 2 },
-  collectionFavorite: { add: 1, delete: 1, get: 1 },
-  discover: { commentsWeek: 0, discussing: 0, interesting: 0, watching: 1 },
-  episode: { episodes: 3, sources: 2, types: 1, watch: 3 },
-  favorite: { add: 1, all: 3, delete: 1 },
-  filter: { get: 3 },
-  history: { add: 3, get: 1 },
-  notification: { all: 1, count: 0, deleteAll: 0 },
-  profile: { get: 1 },
-  profileFriends: { get: 2, hide: 1, remove: 1, requestsLast: 2, send: 1 },
-  profileList: { add: 2, get: 3, getByProfile: 4 },
-  profilePreference: {
-    changeEmail: 1,
-    changeEmailVerify: 1,
-    changeLogin: 1,
-    changeLoginInfo: 0,
-    changePassword: 1,
-    my: 0,
-    privacyCountsEdit: 1,
-    privacyFriendRequestsEdit: 1,
-    privacySocialEdit: 1,
-    privacyStatsEdit: 1,
-    social: 0,
-    socialPagesEdit: 1,
-    statusEdit: 1,
+  auth: { signIn: [value => fields(value, { login: text, password: text })] },
+  channel: { blog: [number] },
+  collection: { all: [page, number, number], get: [number], releases: [number, page] },
+  collectionFavorite: { add: [number], delete: [number], get: [page] },
+  discover: { commentsWeek: [], discussing: [], interesting: [], watching: [page] },
+  episode: { episodes: [number, number, number], sources: [number, number], types: [number], watch: [number, number, page] },
+  favorite: { add: [number], all: [number, number, page], delete: [number] },
+  filter: {
+    get: [
+      value => fields(value, { sort: page, status_id: optionalFilterId, category_id: optionalFilterId }),
+      page,
+      optionalBoolean,
+    ],
   },
-  profileReleaseVote: { allReleaseVoted: 2 },
-  related: { get: 2 },
-  release: { get: 2 },
-  releaseComment: { all: 3, replies: 3, vote: 2 },
-  search: { releases: 2 },
+  history: { add: [number, number, number], get: [page] },
+  notification: { all: [page], count: [], deleteAll: [] },
+  profile: { get: [number] },
+  profileFriends: {
+    get: [number, page],
+    hide: [number],
+    remove: [number],
+    requestsLast: [value => value === "in" || value === "out", page],
+    send: [number],
+  },
+  profileList: { add: [number, number], get: [number, page, page], getByProfile: [number, number, page, page] },
+  profilePreference: {
+    changeEmail: [value => fields(value, { current_password: text, current_email: text, new_email: text })],
+    changeEmailVerify: [value => fields(value, { new_email: text, hash: text, code: number })],
+    changeLogin: [text],
+    changeLoginInfo: [],
+    changePassword: [value => fields(value, { current_password: text, new_password: text })],
+    my: [],
+    privacyCountsEdit: [privacy],
+    privacyFriendRequestsEdit: [contactPrivacy],
+    privacySocialEdit: [privacy],
+    privacyStatsEdit: [privacy],
+    social: [],
+    socialPagesEdit: [value => fields(value, {
+      vkPage: text, tgPage: text, discordPage: text, instPage: text, ttPage: text,
+    })],
+    statusEdit: [text],
+  },
+  profileReleaseVote: { allReleaseVoted: [number, page] },
+  related: { get: [number, page] },
+  release: { get: [number, optionalBoolean] },
+  releaseComment: { all: [number, page, page], replies: [number, page, page], vote: [number, value => [0, 1, 2].includes(value)] },
+  search: { releases: [value => fields(value, { query: text, searchBy: page }), page] },
 };
+
+function validArguments(group, method, args) {
+  if (typeof group !== "string" || typeof method !== "string" || !Object.hasOwn(methods, group) ||
+      !Object.hasOwn(methods[group], method) || !Array.isArray(args)) {
+    return false;
+  }
+  const validators = methods[group][method];
+  return args.length <= validators.length && validators.every((validate, index) => validate(args[index]));
+}
 
 const defaultApiHost = "api-s.anixsekai.com";
 const apiHosts = [defaultApiHost, "api.anixart.app", "api.anixart.tv", "api.anixsekai.com"];
@@ -48,4 +93,4 @@ function createEndpoints(invoke) {
   ]));
 }
 
-module.exports = { apiHosts, defaultApiHost, createEndpoints, methods };
+module.exports = { apiHosts, defaultApiHost, createEndpoints, isBoolean, isText, isRecord, validArguments };

@@ -244,15 +244,28 @@ module.exports = {
             });
     },
 
-    async fallback(callback, count) {
+    async fallback(callback, count, signal) {
         for (let attempt = 1; attempt <= count; attempt++) {
+            signal?.throwIfAborted();
             try {
                 const result = await callback();
+                signal?.throwIfAborted();
                 if (result != null) return result;
             } catch (error) {
+                signal?.throwIfAborted();
                 if (attempt === count) throw error;
             }
-            if (attempt < count) await new Promise(resolve => setTimeout(resolve, 500));
+            if (attempt < count) {
+                await new Promise(resolve => {
+                    function finish() {
+                        clearTimeout(timer);
+                        signal?.removeEventListener("abort", finish);
+                        resolve();
+                    }
+                    const timer = setTimeout(finish, 500);
+                    signal?.addEventListener("abort", finish, { once: true });
+                });
+            }
         }
         return null;
     }

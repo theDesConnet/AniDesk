@@ -1,5 +1,5 @@
 <script>
-    import { onDestroy, onMount } from "svelte";
+    import { onDestroy } from "svelte";
     import PlayerDropdown from "./PlayerDropdown.svelte";
     import PlayerSettings from "./PlayerSettings.svelte";
 
@@ -14,7 +14,9 @@
     export let loadedPercent;
     export let isScrubbing = false;
     export let playVideo;
-    export let cEpisode = args.currentEpisode;
+    export let changeEpisode;
+    export let startPlayback;
+    export let cEpisode;
     export let dropdownShowed = false;
     export let transparentPercent = 50;
     export let changeQuality;
@@ -27,10 +29,15 @@
     let showSettings = false;
     let mousePosPercent = 0;
     let dropdownElements, dropdownType;
+    let dropdownHistory = [];
+    let dropdownRequest = 0;
+    let dropdownError = null;
     let relatedMaxPage = 0;
     export let volumePercent = 50;
 
     function onClickGui() {
+        dropdownRequest++;
+        dropdownError = null;
         if (showSettings) {
             showSettings = false;
         }
@@ -40,57 +47,54 @@
         }
     }
 
-    async function onElementClick(e) {
-        const argsElement = e.detail;
+    function onElementClick(e) {
+        const request = ++dropdownRequest;
+        dropdownError = null;
+        selectDropdownItem(e.detail, request).catch(() => {
+            if (request === dropdownRequest) dropdownError = "Не удалось загрузить список";
+        });
+    }
+
+    async function selectDropdownItem(argsElement, request) {
+        const relatedRelease = argsElement.history.find(x => x.type === "related")?.selectedValue;
+        const releaseId = relatedRelease?.id ?? args.release.id;
+        const nextPage = (elements, type) => {
+            if (request === dropdownRequest) argsElement.nextPage(argsElement.value, elements, type);
+        };
 
         switch (argsElement.type) {
             case "episodes":
-                if (argsElement.history.find((x) => x.type == "related")) {
-                    let rr = argsElement.history.find(
-                        (x) => x.type == "related",
-                    ).selectedValue;
-
-                    rr.related = args.release.related;
-                    rr.related_count = args.release.related_count;
-
-                    args.release = rr;
-                }
-                if (argsElement.history.find((x) => x.type == "dubbers"))
-                    args.episodes = argsElement.elements.map((x) => x.value);
-
-                cEpisode = argsElement.value;
-                playVideo(argsElement.value);
+                playVideo(argsElement.value, relatedRelease ? {
+                    ...relatedRelease,
+                    related: args.release.related,
+                    related_count: args.release.related_count,
+                } : args.release, argsElement.elements.map(x => x.value));
                 argsElement.close();
                 break;
 
             case "dubbers":
-                const r = argsElement.history.find(
-                    (x) => x.type == "related",
-                )?.selectedValue;
-
                 const s = await anixApi.episode.sources(
-                    r ? r.id : args.release.id,
+                    releaseId,
                     argsElement.value.id,
                 );
+                if (request !== dropdownRequest) return;
 
                 let elements = [];
-                let value = argsElement.value;
                 let type = "sources";
 
                 if (s.sources.length == 1) {
                     const ep = await anixApi.episode.episodes(
-                        r ? r.id : args.release.id,
+                        releaseId,
                         argsElement.value.id,
                         s.sources[0].id,
                     );
 
                     type = "episodes";
-                    value = s.sources[0];
 
                     elements = ep.episodes.map((x) => ({
                         title: x.name,
-                        subtitle: `${argsElement.value.name} | ${ep.episodes[0].source.name}`,
-                        value: x,
+                        subtitle: `${argsElement.value.name} | ${s.sources[0].name}`,
+                        value: x.source?.name ? x : { ...x, source: s.sources[0] },
                     }));
                 } else {
                     elements = s.sources.map((x) => ({
@@ -104,29 +108,24 @@
                     }));
                 }
 
-                argsElement.nextPage(argsElement.value, elements, type);
+                nextPage(elements, type);
                 break;
 
             case "sources":
-                const related = argsElement.history.find(
-                    (x) => x.type == "related",
-                )?.selectedValue;
-
                 const dubber = argsElement.history.find(
                     (x) => x.type == "dubbers",
                 ).selectedValue;
 
                 const ep = await anixApi.episode.episodes(
-                    related ? related.id : args.release.id,
+                    releaseId,
                     dubber.id,
                     argsElement.value.id,
                 );
-                argsElement.nextPage(
-                    argsElement.value,
+                nextPage(
                     ep.episodes.map((x) => ({
                         title: x.name,
-                        subtitle: `${dubber.name} | ${ep.episodes[0].source.name}`,
-                        value: x,
+                        subtitle: `${dubber.name} | ${argsElement.value.name}`,
+                        value: x.source?.name ? x : { ...x, source: argsElement.value },
                     })),
                     "episodes",
                 );
@@ -136,8 +135,7 @@
                 const dubbers = await anixApi.episode.types(
                     argsElement.value.id,
                 );
-                argsElement.nextPage(
-                    argsElement.value,
+                nextPage(
                     dubbers.types.map((z) => ({
                         title: z.name,
                         subtitle: `${z.episodes_count} Эпизодов`,
@@ -155,9 +153,12 @@
 
     function showEpisodesDropdown(e) {
         e.stopPropagation();
+        dropdownRequest++;
+        dropdownHistory = [];
+        dropdownError = null;
         dropdownElements = args.episodes.map((x) => ({
             title: x.name,
-            subtitle: `${args.episodes[0].source.type.name} | ${args.episodes[0].source.name}`,
+            subtitle: x.source?.name,
             value: x,
         }));
         dropdownType = "episodes";
@@ -166,40 +167,59 @@
 
     async function showDubbersDropdown(e) {
         e.stopPropagation();
-        const dubbers = await anixApi.episode.types(args.release.id);
-        dropdownElements = dubbers.types.map((z) => ({
-            title: z.name,
-            subtitle: `${z.episodes_count} Эпизодов`,
-            image: {
-                type: "default",
-                src: z.icon ?? "./assets/icons/defaultDubber.svg",
-            },
-            value: z,
-        }));
-        dropdownType = "dubbers";
+        const request = ++dropdownRequest;
+        dropdownError = null;
+        try {
+            const dubbers = await anixApi.episode.types(args.release.id);
+            if (request !== dropdownRequest) return;
+            dropdownHistory = [];
+            dropdownElements = dubbers.types.map((z) => ({
+                title: z.name,
+                subtitle: `${z.episodes_count} Эпизодов`,
+                image: {
+                    type: "default",
+                    src: z.icon ?? "./assets/icons/defaultDubber.svg",
+                },
+                value: z,
+            }));
+            dropdownType = "dubbers";
 
-        dropdownShowed = true;
+            dropdownShowed = true;
+        } catch {
+            if (request === dropdownRequest) dropdownError = "Не удалось загрузить озвучки";
+        }
     }
 
-    async function showRelatedReleasesDropdown() {
-        const related = await anixApi.related.get(
-            args.release.related.id,
-            0,
-        );
-        relatedMaxPage = related.total_page_count;
-        dropdownElements = related.content.map((b) => ({
-            title: b.title_ru,
-            subtitle: b.title_original,
-            description: b.description,
-            image: {
-                type: "poster",
-                src: b.image,
-            },
-            value: b,
-        }));
-        dropdownType = "related";
-        dropdownShowed = true;
+    async function showRelatedReleasesDropdown(e) {
+        e.stopPropagation();
+        const request = ++dropdownRequest;
+        dropdownError = null;
+        try {
+            const related = await anixApi.related.get(
+                args.release.related.id,
+                0,
+            );
+            if (request !== dropdownRequest) return;
+            dropdownHistory = [];
+            relatedMaxPage = related.total_page_count;
+            dropdownElements = related.content.map((b) => ({
+                title: b.title_ru,
+                subtitle: b.title_original,
+                description: b.description,
+                image: {
+                    type: "poster",
+                    src: b.image,
+                },
+                value: b,
+            }));
+            dropdownType = "related";
+            dropdownShowed = true;
+        } catch {
+            if (request === dropdownRequest) dropdownError = "Не удалось загрузить связанные релизы";
+        }
     }
+
+    onDestroy(() => dropdownRequest++);
 
     function playerMouseMove(e) {
         if (isScrubbing) {
@@ -219,7 +239,7 @@
     function playerMouseUp(e) {
         if (isScrubbing) {
             isScrubbing = false;
-            video.play();
+            startPlayback();
         }
     }
 
@@ -259,7 +279,7 @@
 
     function timelineMouseUp(e) {
         isScrubbing = false;
-        video.play();
+        startPlayback();
     }
 </script>
 
@@ -275,7 +295,9 @@
         <div class="gui-title flex-column">
             <span class="gui-release-title">{args.release.title_ru}</span>
             <span class="gui-release-episode">
-                {args.episodes[0].source.type.name} | {cEpisode.name}
+                {#if cEpisode}
+                    {cEpisode.source?.type?.name ?? args.episodes[0]?.source?.type?.name ?? ""} | {cEpisode.name}
+                {/if}
             </span>
         </div>
     </div>
@@ -283,7 +305,9 @@
         <button
             class="gui-play-button"
             onclick={(e) => {
-                video.paused ? video.play() : video.pause();
+                if (!video) return;
+                if (video.paused) startPlayback();
+                else video.pause();
                 e.target.blur();
             }}
         >
@@ -295,8 +319,12 @@
         </button>
     </div>
     <div class="gui-dropdown-left flew-column">
+        {#if dropdownError}
+            <p role="status">{dropdownError}</p>
+        {/if}
         <PlayerDropdown
             elements={dropdownElements}
+            bind:historyElements={dropdownHistory}
             bind:isShow={dropdownShowed}
             bind:type={dropdownType}
             on:elementClick={onElementClick}
@@ -440,9 +468,9 @@
                 <button
                     class="player-bottom-button"
                     class:bottom-disabled={args.release.related_count == 0}
-                    onclick={() => {
+                    onclick={(e) => {
                         if (args.release.related_count > 0)
-                            showRelatedReleasesDropdown();
+                            showRelatedReleasesDropdown(e);
                     }}
                 >
                     <img src="./assets/icons/linkedRelease.svg" alt="linked" />
@@ -466,25 +494,13 @@
                 </button>
                 <button
                     class="player-bottom-button"
-                    class:bottom-disabled={cEpisode.position ==
-                        args.episodes.length}
-                    onclick={async () => {
-                        let e = args.episodes[args.episodes.findIndex(
-                            (x) => x.position == cEpisode.position,
-                        ) + 1];
-
-                        if (e) {
-                            cEpisode = e;
-                            await playVideo(cEpisode);
-                        }
-                    }}
+                    class:bottom-disabled={!cEpisode || cEpisode.position === args.episodes.at(-1)?.position}
+                    onclick={() => changeEpisode(1)}
                 >
                     <img src="./assets/icons/next.svg" alt="next" />
-                    <span
-                        >{args.episodes[args.episodes.findIndex(
-                            (x) => x.position == cEpisode.position,
-                        ) + 1]?.name ?? "Серия отсутствует"}</span
-                    >
+                    <span>{cEpisode ? args.episodes[args.episodes.findIndex(
+                        (x) => x.position === cEpisode.position,
+                    ) + 1]?.name ?? "Серия отсутствует" : "Серия отсутствует"}</span>
                 </button>
             </div>
         </div>

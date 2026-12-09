@@ -1,143 +1,72 @@
 const { app, net } = require("electron");
-const { getEnvironmentInfo } = require("./lib/env");
 const { newSessionId } = require("./lib/session");
 
-// Session expires after 1 hour of inactivity
-const SESSION_TIMEOUT = 1 * 60 * 60;
-let _sessionId = newSessionId();
-let _lastTouched = new Date();
-let _appKey = "";
-let _apiUrl = "";
-let _env;
+const EVENT_URL = "https://eu.aptabase.com/api/v0/event";
+const APP_KEY = "A-EU-5850138901";
+const SESSION_TIMEOUT_MS = 60 * 60 * 1000;
+const MAX_PENDING_EVENTS = 32;
+const events = new Set(["app_started", "new_login", "play_anime"]);
 
-const _hosts = {
-  US: "https://us.aptabase.com",
-  EU: "https://eu.aptabase.com",
-  DEV: "http://localhost:3000",
-  SH: "",
-};
+const queue = [];
+let enabled = false;
+let activeRequest;
+let sessionId;
+let lastEventAt = 0;
 
-module.exports.initialize = async function(
-  appKey,
-  options,
-){
-  if (app.isReady()) {
-    console.warn(
-      "Aptabase: `initialize` must be invoked before the app is ready. Tracking will be disabled."
-    );
-    return;
+function setAnalyticsEnabled(value) {
+  if (enabled === value) return;
+  enabled = value;
+  if (enabled) {
+    lastEventAt = 0;
+  } else {
+    queue.length = 0;
+    activeRequest?.abort();
   }
-
-  const parts = appKey.split("-");
-  if (parts.length !== 3 || _hosts[parts[1]] === undefined) {
-    console.warn(
-      `Aptabase: App Key "${appKey}" is invalid. Tracking will be disabled.`
-    );
-    return;
-  }
-
-  await app.whenReady();
-
-  const baseUrl = getBaseUrl(parts[1], options);
-  _apiUrl = `${baseUrl}/api/v0/event`;
-  _env = await getEnvironmentInfo(app);
-  _appKey = appKey;
-
-  // some events might be emitted before the initialization is complete
-  // so we drain the buffer here
-  drainBuffer();
 }
 
-const buffer = [];
-
-function trackEvent (
-  eventName,
-  props
-) {
-  if (!_appKey || !_env) {
-    buffer.push({ eventName, props });
-    return Promise.resolve();
-  }
-
-  let now = new Date();
-  const diffInMs = now.getTime() - _lastTouched.getTime();
-  const diffInSec = Math.floor(diffInMs / 1000);
-  if (diffInSec > SESSION_TIMEOUT) {
-    _sessionId = newSessionId();
-  }
-  _lastTouched = now;
-
-  const body = {
-    timestamp: now.toISOString(),
-    sessionId: _sessionId,
-    eventName: eventName,
-    systemProps: {
-      isDebug: _env.isDebug,
-      locale: _env.locale,
-      osName: _env.osName,
-      osVersion: _env.osVersion,
-      engineName: _env.engineName,
-      engineVersion: _env.engineVersion,
-      appVersion: _env.appVersion,
-      sdkVersion: _env.sdkVersion,
-    },
-    props: props,
-  };
-
-  return new Promise((resolve) => {
-    const onReject = (err) => {
-      console.error(`Aptabase: Failed to send event`, err);
-      resolve();
-    };
-
-    const req = net.request({
-      method: "POST",
-      url: _apiUrl,
-      credentials: "omit",
-    });
-
-    req.setHeader("Content-Type", "application/json");
-    req.setHeader("App-Key", _appKey);
-
-    req.on("error", onReject);
-    req.on("abort", onReject);
-    req.on("response", (res) => {
-      if (res.statusCode >= 300) {
-        console.warn(
-          `Aptabase: Failed to send event "${eventName}": ${res.statusCode} ${res.statusMessage}`
-        );
-      }
-      resolve();
-    });
-
-    req.write(JSON.stringify(body));
-    req.end();
-  });
+function trackEvent(eventName) {
+  if (!enabled || !events.has(eventName) || queue.length >= MAX_PENDING_EVENTS) return;
+  queue.push(eventName);
+  void sendEvents();
 }
 
-function drainBuffer() {
-  while (buffer.length > 0) {
-    const data = buffer.shift();
-    if (data) {
-      trackEvent(data.eventName, data.props);
+async function sendEvents() {
+  if (!app.isReady() || activeRequest) return;
+  while (enabled && queue.length > 0) {
+    const eventName = queue.shift();
+    const now = Date.now();
+    if (now - lastEventAt >= SESSION_TIMEOUT_MS) sessionId = newSessionId();
+    lastEventAt = now;
+
+    activeRequest = new AbortController();
+    try {
+      const response = await net.fetch(EVENT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "App-Key": APP_KEY },
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.any([activeRequest.signal, AbortSignal.timeout(8000)]),
+        body: JSON.stringify({
+          timestamp: new Date(now).toISOString(),
+          sessionId,
+          eventName,
+          systemProps: {
+            isDebug: !app.isPackaged,
+            osName: { win32: "Windows", darwin: "macOS", linux: "Linux" }[process.platform] ?? "Other",
+            appVersion: app.getVersion(),
+          },
+          props: {},
+        }),
+      });
+      if (!response.ok) console.warn("[Analytics] HTTP", response.status);
+      await response.body?.cancel();
+    } catch {
+      if (!activeRequest.signal.aborted) console.warn("[Analytics] Request failed");
+    } finally {
+      activeRequest = undefined;
     }
   }
 }
 
-function getBaseUrl(
-  region,
-  options
-){
-  if (region === "SH") {
-    if (!options?.host) {
-      console.warn(
-        `Aptabase: Host parameter must be defined when using Self-Hosted App Key. Tracking will be disabled.`
-      );
-      return;
-    }
-    return options.host;
-  }
-
-  return _hosts[region];
-}
-module.exports.trackEvent = trackEvent
+app.whenReady().then(sendEvents);
+module.exports = { setAnalyticsEnabled, trackEvent };

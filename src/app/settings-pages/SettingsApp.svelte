@@ -9,6 +9,9 @@
     let guiSettings, endpointUrl;
 
     let restartRequired = baseSettings.restartRequired;
+    let analyticsEnabled = baseSettings.EnableAnalytics;
+    let savingAnalytics = false;
+    let analyticsSaveFailed = false;
 
     const guiSettingsRaw = localStorageWritable(
         "guiSettings",
@@ -29,6 +32,20 @@
         guiSettings[key] = value;
 
         guiSettingsRaw.set(guiSettings);
+    }
+
+    async function updateAnalytics(enabled) {
+        savingAnalytics = true;
+        analyticsSaveFailed = false;
+        try {
+            await settings.set("EnableAnalytics", enabled);
+            baseSettings.EnableAnalytics = enabled;
+        } catch {
+            analyticsEnabled = baseSettings.EnableAnalytics;
+            analyticsSaveFailed = true;
+        } finally {
+            savingAnalytics = false;
+        }
     }
 
     function updateMainKey(key, value) {
@@ -65,10 +82,18 @@
     />
     <CheckboxElement
         title="Собирать анонимную аналитику"
-        description="Позволяет собирать анонимную аналитику об использовании приложения для улучшения функционала и исправления багов."
-        value={baseSettings.EnableAnalytics}
-        onChangeCallback={(e) => updateMainKey("EnableAnalytics", e)}
+        description="Отправляет анонимные события использования без названий релизов и эпизодов. Изменение действует сразу."
+        bind:value={analyticsEnabled}
+        onChangeCallback={updateAnalytics}
+        disabled={savingAnalytics}
     />
+    {#if analyticsSaveFailed}
+        <InfoElement
+            title="Не удалось сохранить настройку аналитики"
+            description="Проверьте доступ к файлу настроек и попробуйте снова."
+            type="warning"
+        />
+    {/if}
     <CheckboxElement
         title="Включить DevTools"
         description="Позволяет использовать DevTools в приложении, доступно только в бете."

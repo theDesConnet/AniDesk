@@ -1,6 +1,6 @@
 <script>
     import Preloader from "../gui/Preloader.svelte";
-    import { createEventDispatcher } from "svelte";
+    import { createEventDispatcher, onDestroy } from "svelte";
     import { getEpisodePlayback } from "../../episodePlayback.js";
     import { localStorageWritable } from "@babichjacob/svelte-localstorage";
     import DropdownButton from "../buttons/DropdownButton.svelte";
@@ -11,22 +11,25 @@
     export let showed;
 
     let currentDubberId,
-        currentDubberName,
         currentSourceId,
         currentSourceName,
         playingSettings,
         episodes;
 
     let dubberList = [];
-    let dubbers = [];
     let playbackError = null;
+    let selectionRequest = 0;
+    let resolvingPlayback = false;
+    let playbackLookup;
     let backgroundModal = document.querySelector(".modal-background");
 
     anixApi.episode.types(args.id).then((v) => {
-        dubbers = v.types;
+        if (selectionRequest !== 0) return;
         const preferredDubberId = getPreferredDubberId(v.types);
         if (preferredDubberId !== null) {
             selectDubber(preferredDubberId);
+        } else {
+            episodes = { episodes: [] };
         }
         dubberList = v.types.map((x) => ({
             label: x.name,
@@ -37,6 +40,11 @@
                     : x.icon,
             description: `${x.view_count} просмотров | ${x.episodes_count} эпизодов`,
         }));
+    }).catch(() => {
+        if (selectionRequest === 0) {
+            episodes = { episodes: [] };
+            playbackError = "Не удалось загрузить озвучки";
+        }
     });
 
     let sourceList = {
@@ -48,21 +56,19 @@
         utils.playingDefaultSettings,
     );
 
-    playingSettingsRaw.subscribe((value) => {
+    const unsubscribe = playingSettingsRaw.subscribe((value) => {
         playingSettings = value;
+    });
+
+    onDestroy(() => {
+        selectionRequest++;
+        playbackLookup?.abort();
+        unsubscribe();
     });
 
     $: favoriteSourceName =
         utils.sourceValues.find((x) => x.value === playingSettings?.defaultSource)
             ?.label ?? null;
-
-    function updatePlayingSettings(patch) {
-        playingSettings = {
-            ...playingSettings,
-            ...patch,
-        };
-        playingSettingsRaw.set(playingSettings);
-    }
 
     function getPreferredDubberId(types) {
         if (!types.length) return null;
@@ -96,29 +102,35 @@
     }
 
     async function selectDubber(id) {
+        const request = ++selectionRequest;
+        playbackLookup?.abort();
         currentDubberId = id;
-        currentDubberName = dubbers.find((x) => x.id == id)?.name ?? null;
-
+        currentSourceId = null;
+        sourceList = { sources: [] };
+        playbackError = null;
+        resolvingPlayback = false;
         episodes = null;
-
-        sourceList = await anixApi.episode.sources(
-            args.id,
-            currentDubberId,
-        );
-
-        const preferredSource = getPreferredSource(sourceList.sources);
-
-        currentSourceId = preferredSource?.id ?? null;
-        currentSourceName = preferredSource?.name ?? null;
-
-        episodes = getEpisodes();
-
-        return sourceList;
+        try {
+            const result = await anixApi.episode.sources(args.id, id);
+            if (request !== selectionRequest) return;
+            if (!Array.isArray(result.sources)) throw new Error("Missing sources");
+            sourceList = result;
+            selectSource(getPreferredSource(result.sources)?.id ?? null);
+        } catch {
+            if (request !== selectionRequest) return;
+            episodes = { episodes: [] };
+            playbackError = "Не удалось загрузить источники";
+        }
     }
 
     function selectSource(src) {
+        selectionRequest++;
+        playbackLookup?.abort();
+        playbackError = null;
+        resolvingPlayback = false;
         currentSourceId = src;
-        currentSourceName = sourceList.sources.find((x) => x.id == src).name;
+        currentSourceName = sourceList.sources.find((x) => x.id == src)?.name;
+        episodes = getEpisodes();
     }
 
     function setTitle(title) {
@@ -130,11 +142,17 @@
             return { episodes: [] };
         }
 
-        return await anixApi.episode.episodes(
+        const source = sourceList.sources.find((item) => item.id === currentSourceId);
+        const result = await anixApi.episode.episodes(
             args.id,
             currentDubberId,
             currentSourceId,
         );
+        if (!Array.isArray(result.episodes)) throw new Error("Missing episodes");
+        return {
+            ...result,
+            episodes: result.episodes.map((episode) => episode.source?.name ? episode : { ...episode, source }),
+        };
     }
 </script>
 
@@ -173,10 +191,7 @@
                 description: `${x.episodes_count} эпизодов`,
             }))}
             value={currentSourceId}
-            onChange={(e, v) => {
-                selectSource(v);
-                episodes = getEpisodes();
-            }}
+            onChange={(e, v) => selectSource(v)}
             height={35}
             width={150}
             outsideElement={backgroundModal}
@@ -187,6 +202,9 @@
     {#if playbackError}
         <p role="status">{playbackError}</p>
     {/if}
+    {#if resolvingPlayback}
+        <Preloader />
+    {/if}
     {#key currentSourceId}
         {#if episodes}
             {#await episodes}
@@ -194,32 +212,26 @@
                     <Preloader />
                 </div>
             {:then i}
+                {#if !i.episodes.length && !playbackError}
+                    <p role="status">Нет доступных серий</p>
+                {/if}
                 {#each i.episodes as d}
                     {@render baseCard(d, async () => {
+                        const request = ++selectionRequest;
+                        playbackLookup?.abort();
+                        const lookup = new AbortController();
+                        playbackLookup = lookup;
+                        resolvingPlayback = true;
                         playbackError = null;
                         const playback = await getEpisodePlayback(
-                            d.url, currentSourceName, playingSettings.defaultQuality,
+                            d.url, currentSourceName, playingSettings.defaultQuality, lookup.signal,
                         ).catch(() => null);
+                        if (request !== selectionRequest) return;
+                        playbackLookup = null;
+                        resolvingPlayback = false;
                         if (!playback) {
                             playbackError = "Не удалось получить ссылку на серию";
                             return;
-                        }
-
-                        const sourceId = currentSourceId ?? d.source?.id ?? d.source_id;
-                        if (anixSession && !playingSettings.disableHistory && sourceId != null) {
-                            Promise.all([
-                                anixApi.episode.watch(args.id, sourceId, d.position),
-                                anixApi.history.add(args.id, sourceId, d.position),
-                            ]).catch(console.error);
-                        }
-
-                        if (playingSettings?.rememberSelection) {
-                            updatePlayingSettings({
-                                lastDubberId: currentDubberId ?? null,
-                                lastDubberName: currentDubberName ?? null,
-                                lastSourceId: currentSourceId ?? null,
-                                lastSourceName: currentSourceName ?? null,
-                            });
                         }
 
                         updateViewportComponent(11, {
@@ -229,9 +241,12 @@
                             release: args,
                             episodes: i.episodes,
                             currentEpisode: d,
+                            episodeSource: sourceList.sources.find(x => x.id === currentSourceId),
                         });
                     })}
                 {/each}
+            {:catch}
+                <p role="status">Не удалось загрузить серии</p>
             {/await}
         {:else}
             <div class="center">

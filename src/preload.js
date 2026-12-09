@@ -7,15 +7,17 @@ contextBridge.exposeInMainWorld('titleBarAPI', {
 });
 
 contextBridge.exposeInMainWorld('analytics', {
-  trackEvent: (eventName, props) => ipcRenderer.invoke("analytics:trackEvent", eventName, props)
+  trackEvent: (eventName) => ipcRenderer.invoke("analytics:trackEvent", eventName)
 });
 
 contextBridge.exposeInMainWorld('winApi', {
   openLink: (link) => ipcRenderer.invoke('winApi:openLink', link),
 });
 
-contextBridge.exposeInMainWorld('Sibnet', {
-  Parse: (link) => ipcRenderer.invoke('sibnet:parse', link),
+contextBridge.exposeInMainWorld('mediaParser', {
+  kodik: (url) => ipcRenderer.invoke('mediaParser:kodik', url),
+  sibnet: (url) => ipcRenderer.invoke('mediaParser:sibnet', url),
+  libria: (url) => ipcRenderer.invoke('mediaParser:libria', url),
 });
 
 contextBridge.exposeInMainWorld('elecWindow', {
