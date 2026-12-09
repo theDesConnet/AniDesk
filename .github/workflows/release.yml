@@ -6,7 +6,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -18,14 +18,22 @@ jobs:
         include:
           - os: windows-latest
             artifact: AniDesk-${{ github.ref_name }}-win32
+            package_manager: npm
+            install: npm ci
           - os: ubuntu-latest
             artifact: AniDesk-${{ github.ref_name }}-linux
+            package_manager: pnpm
+            install: pnpm install --frozen-lockfile
           - os: macos-latest
             artifact: AniDesk-${{ github.ref_name }}-darwin
+            package_manager: pnpm
+            install: pnpm install --frozen-lockfile
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -33,6 +41,7 @@ jobs:
           node-version: 22
 
       - name: Setup pnpm
+        if: matrix.package_manager == 'pnpm'
         uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -42,13 +51,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg rpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: ${{ matrix.install }}
 
       - name: Build renderer
-        run: pnpm run build
+        run: ${{ matrix.package_manager }} run build
 
       - name: Make distributables
-        run: pnpm run make
+        run: ${{ matrix.package_manager }} run make
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -66,6 +75,8 @@ jobs:
     name: Publish release
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      contents: write
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
