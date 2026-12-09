@@ -10,6 +10,7 @@
     let allData = [];
     let updateInfo = false;
     let lastPage = 0;
+    const releaseIds = new Set();
     let firstData = loadFirstPage();
 
     async function fetchPage(pageNumber) {
@@ -20,10 +21,22 @@
         return result;
     }
 
+    function acceptPage({ content, total_page_count: totalPages }, pageNumber) {
+        const releases = content.filter(({ id }) => {
+            if (releaseIds.has(id)) return false;
+            releaseIds.add(id);
+            return true;
+        });
+        if (!releases.length) lastPage = pageNumber;
+        else if (Number.isInteger(totalPages) && totalPages > pageNumber) lastPage = totalPages - 1;
+        return releases;
+    }
+
     function loadFirstPage() {
         const request = fetchPage(0).then(result => {
-            if (firstData === request) lastPage = result.total_page_count - 1;
-            return result;
+            if (firstData !== request) return [];
+            lastPage = Infinity;
+            return acceptPage(result, 0);
         });
         return request;
     }
@@ -36,6 +49,8 @@
         page = 0;
         lastPage = 0;
         allData = [];
+        updateInfo = false;
+        releaseIds.clear();
         switch (type) {
             case 0:
                 filterArgs = { sort: 0, status_id: null, category_id: null };
@@ -77,11 +92,11 @@
                 const data = await fetchPage(page + 1);
                 if (firstData !== currentList) return;
                 page++;
-                allData = allData.concat(data.content);
+                allData = allData.concat(acceptPage(data, page));
             } catch (error) {
                 console.error(error);
             } finally {
-                updateInfo = false;
+                if (firstData === currentList) updateInfo = false;
             }
         }
     });
@@ -119,8 +134,8 @@
 <div class="releases-container flex-column">
     {#await firstData}
         <Preloader />
-    {:then Releases}
-        {#each Releases.content as Release}
+    {:then releases}
+        {#each releases as Release}
             <AnimeRowItem anime={Release} />
         {/each}
         {#each allData as Release}
