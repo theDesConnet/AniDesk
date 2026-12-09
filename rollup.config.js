@@ -5,8 +5,7 @@ import livereload from 'rollup-plugin-livereload';
 import terser from '@rollup/plugin-terser';
 import css from 'rollup-plugin-css-only';
 import { spawn } from 'child_process';
-import { string } from 'rollup-plugin-string'
-import svgo from 'rollup-plugin-svgo';
+import { optimize } from 'svgo';
 
 const production = !process.env.ROLLUP_WATCH;
 
@@ -35,7 +34,6 @@ export default {
     input: 'src/app/app.js',
     output: {
         sourcemap: true,
-        stringArray: false,
         format: 'iife',
         name: 'anideskMain',
         file: 'public/build/bundle.js'
@@ -50,14 +48,21 @@ export default {
                 handler(warning);
             }
         }),
-        svgo(),
+        {
+            name: 'svg-icons',
+            transform(source, id) {
+                if (!id.endsWith('.svg')) return null;
+                const { data } = optimize(source, {
+                    path: id,
+                    plugins: ['removeDimensions', 'preset-default'],
+                });
+                return { code: 'export default ' + JSON.stringify(data), map: { mappings: '' } };
+            }
+        },
         resolve({
             browser: true,
             dedupe: ['svelte']
         }),
-        string({
-            include: 'src/icons/*.svg',
-          }),
         css({ output: 'bundle.css' }),
         commonjs(),
         !production && serve(),

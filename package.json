@@ -1,6 +1,6 @@
 {
   "name": "anidesk",
-  "version": "0.0.1-beta.7",
+  "version": "0.0.1-beta.8",
   "description": "Unofficial desktop client of Anixart",
   "main": "./src/main.js",
   "scripts": {
@@ -21,40 +21,61 @@
   "author": "DesConnet, axiomsound",
   "license": "ISC",
   "devDependencies": {
-    "@babichjacob/svelte-localstorage": "^1.1.2",
-    "@electron-forge/cli": "^7.6.1",
-    "@electron-forge/maker-deb": "^7.10.2",
-    "@electron-forge/maker-rpm": "^7.10.2",
-    "@electron-forge/maker-squirrel": "^7.10.2",
-    "@electron-forge/maker-zip": "^7.10.2",
-    "@electron-forge/plugin-auto-unpack-natives": "^7.10.2",
-    "@electron-forge/plugin-fuses": "^7.10.2",
-    "@electron/fuses": "^1.8.0",
+    "@babichjacob/svelte-localstorage": "^2.0.0",
+    "@electron-forge/cli": "^8.0.1",
+    "@electron-forge/maker-deb": "^8.0.1",
+    "@electron-forge/maker-rpm": "^8.0.1",
+    "@electron-forge/maker-squirrel": "^8.0.1",
+    "@electron-forge/maker-zip": "^8.0.1",
+    "@electron-forge/plugin-auto-unpack-natives": "^8.0.1",
+    "@electron-forge/plugin-fuses": "^8.0.1",
+    "@electron/fuses": "^2.1.3",
     "@rollup/plugin-commonjs": "^28.0.9",
-    "@rollup/plugin-json": "^6.1.0",
     "@rollup/plugin-node-resolve": "^16.0.3",
-    "@rollup/plugin-terser": "^0.4.4",
-    "@rollup/plugin-typescript": "^12.3.0",
-    "concurrently": "^9.2.1",
-    "electron": "^39.1.0",
+    "@rollup/plugin-terser": "^1.1.0",
+    "concurrently": "^10.1.0",
+    "electron": "^45.6.1",
     "lottie-svelte": "^1.3.7",
     "rollup": "^4.52.5",
-    "rollup-obfuscator": "^4.1.1",
     "rollup-plugin-css-only": "^4.5.5",
     "rollup-plugin-livereload": "^2.0.5",
-    "rollup-plugin-string": "^3.0.0",
     "rollup-plugin-svelte": "^7.2.3",
-    "rollup-plugin-svgo": "^2.0.0",
     "sirv-cli": "^3.0.1",
-    "svelte": "^5.42.3",
-    "wait-on": "^9.0.1"
+    "svelte": "^5.60.2",
+    "svgo": "^4.1.0",
+    "wait-on": "^9.5.1"
   },
   "dependencies": {
-    "@xhayper/discord-rpc": "^1.1.8",
+    "@xhayper/discord-rpc": "^1.5.1",
     "anime4k-webgpu": "^1.0.0",
-    "anixartjs": "^1.3.0",
+    "anixartjs": "^1.3.1",
     "electron-serve": "^3.0.0",
-    "electron-squirrel-startup": "^1.0.1",
-    "openurl": "^1.1.1"
+    "electron-squirrel-startup": "^1.0.1"
+  },
+  "overrides": {
+    "form-data": "^4.0.7",
+    "@discordjs/rest": {
+      "undici": "^6.29.2"
+    },
+    "livereload": {
+      "ws": "^7.5.14"
+    },
+    "@electron-forge/maker-squirrel": {
+      "electron-winstaller": "5.4.4"
+    }
+  },
+  "pnpm": {
+    "overrides": {
+      "form-data": "^4.0.7",
+      "@discordjs/rest>undici": "^6.29.2",
+      "livereload>ws": "^7.5.14",
+      "@electron-forge/maker-squirrel>electron-winstaller": "5.4.4"
+    },
+    "onlyBuiltDependencies": [
+      "electron-winstaller@5.4.4"
+    ]
+  },
+  "allowScripts": {
+    "electron-winstaller@5.4.4": true
   }
 }

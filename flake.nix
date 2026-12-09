@@ -9,6 +9,16 @@
     { self, nixpkgs }:
     let
       lib = nixpkgs.lib;
+      electronVersion = (builtins.fromJSON (builtins.readFile ./package-lock.json)).packages."node_modules/electron".version;
+      # Use the same Electron release as the npm build, including its security patches.
+      electronFor = pkgs:
+        pkgs.callPackage "${nixpkgs}/pkgs/development/tools/electron/binary/generic.nix" { }
+          electronVersion
+          {
+            x86_64-linux = "c0970f342bf3d1483195437015f1bb0d319478f6c3d210d538ed21e4222f6a3c";
+            aarch64-linux = "1943c907c218ad10579a0cab7b2a0e19c4ad3c3c0206f571de58b1cdba536213";
+            headers = "sha256-Mp0OCoz7X3xbYsidekDfrYMh1VLecjPr7C+VmG71ZkY=";
+          };
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -20,17 +30,17 @@
         system:
         let
           pkgs = import nixpkgs { inherit system; };
-          electron = pkgs.electron;
+          electron = electronFor pkgs;
         in
         {
           default = self.packages.${system}.anidesk;
 
           anidesk = pkgs.buildNpmPackage rec {
             pname = "anidesk";
-            version = "0.0.1-beta.7";
+            version = "0.0.1-beta.8";
 
             src = ./.;
-            npmDepsHash = "sha256-77QcTHHZjHPZ40z8yrGYfZLVDIQoP1utSEBYIIkG5ew=";
+            npmDepsHash = "sha256-YO9a06exAJKsWXINyGo9VZz7OzOBbR1V3OsGZ4KveA8=";
             npmBuildScript = "build";
             makeCacheWritable = true;
 
@@ -102,7 +112,7 @@
           default = pkgs.mkShell {
             packages = [
               pkgs.nodejs
-              pkgs.electron
+              (electronFor pkgs)
             ];
 
             ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
