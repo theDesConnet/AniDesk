@@ -20,7 +20,7 @@ jobs:
             artifact: AniDesk-${{ github.ref_name }}-win32
             package_manager: npm
             install: npm ci
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             artifact: AniDesk-${{ github.ref_name }}-linux
             package_manager: pnpm
             install: pnpm install --frozen-lockfile
