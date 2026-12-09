@@ -17,7 +17,7 @@ module.exports = {
       name: '@electron-forge/maker-squirrel',
       config: {
         name: 'AniDesk',
-        iconUrl: "https://anidesk.ds1nc.ru/anidesk-icon.ico",
+        nuspecTemplate: require('node:path').join(__dirname, 'icon', 'installer.nuspectemplate'),
         setupExe: `${package.name}-${package.version}-win32.exe`,
         setupIcon: 'icon/icon.ico',
         loadingGif: 'icon/install-anim.gif'
