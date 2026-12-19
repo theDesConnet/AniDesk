@@ -40,7 +40,7 @@
             version = "0.0.1-beta.8";
 
             src = ./.;
-            npmDepsHash = "sha256-YO9a06exAJKsWXINyGo9VZz7OzOBbR1V3OsGZ4KveA8=";
+            npmDepsHash = "sha256-5ppczhS6TbQY5/dJtjXc8GBSS8E6ZZLWJwRawu051aI=";
             npmBuildScript = "build";
             makeCacheWritable = true;
 
