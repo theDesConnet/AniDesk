@@ -17,12 +17,13 @@
 </script>
 
 <div class="title-bar unselectable">
-    <div
+    <button
+        type="button"
+        aria-label="Назад"
+        disabled={history.length === 0}
         class="title-bar-back button-title-bar"
         style:opacity={history.length > 0 ? 1 : 0}
-        onclick={() => {
-            backToHistory();
-        }}
+        onclick={backToHistory}
     >
         <svg
             width="14"
@@ -36,11 +37,13 @@
                 fill="currentColor"
             />
         </svg>
-    </div>
+    </button>
     <div class="title-bar-text unselectable">AniDesk <sup>β</sup></div>
     <button
+        type="button"
+        aria-label="Свернуть"
         class="title-bar-minimize button-title-bar"
-        onclick={titleBarAPI.minimize()}
+        onclick={() => titleBarAPI.minimize()}
         ><svg
             aria-hidden="true"
             role="img"
@@ -52,8 +55,10 @@
         ></button
     >
     <button
+        type="button"
+        aria-label="Развернуть"
         class="title-bar-maximize button-title-bar"
-        onclick={titleBarAPI.maximize()}
+        onclick={() => titleBarAPI.maximize()}
         ><svg
             aria-hidden="true"
             role="img"
@@ -71,8 +76,10 @@
         ></button
     >
     <button
+        type="button"
+        aria-label="Закрыть"
         class="title-bar-close button-title-bar"
-        onclick={titleBarAPI.close()}
+        onclick={() => titleBarAPI.close()}
         ><svg
             aria-hidden="true"
             role="img"
@@ -130,6 +137,8 @@
     }
 
     .button-title-bar {
+        border: 0;
+        background: none;
         -webkit-app-region: no-drag;
         height: 22px;
         padding-left: 10px;

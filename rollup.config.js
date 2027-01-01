@@ -44,7 +44,15 @@ export default {
                 dev: !production
             },
             onwarn: (warning, handler) => {
-                if (warning.code.startsWith("a11y-")) return;
+                if ([
+                    'legacy_mode_deprecated',
+                    'slot_element_deprecated',
+                    'event_directive_deprecated',
+                    'class_directive_deprecated',
+                    'svelte_component_deprecated',
+                    'svelte_self_deprecated',
+                    'action_deprecated',
+                ].includes(warning.code)) return;
                 handler(warning);
             }
         }),

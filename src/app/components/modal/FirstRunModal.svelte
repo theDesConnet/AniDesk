@@ -5,10 +5,7 @@
 
     const dispatch = createEventDispatcher();
 
-    let firstRun;
-
     const firstRunRaw = localStorageWritable("first_run", true);
-    firstRunRaw.subscribe((value) => (firstRun = value));
 
     export let showed;
 </script>
@@ -32,13 +29,3 @@
     </div>
 {/if}
 
-<style>
-    .center {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 100%;
-    }
-</style>

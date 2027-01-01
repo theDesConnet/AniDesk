@@ -141,16 +141,6 @@
             <div
                 tabindex="-1"
                 class="left-info-release hide-scroll flex-column"
-                onmouseenter={() => {
-                    document
-                        .querySelector(".left-info-release")
-                        .classList.remove("hide-scroll");
-                }}
-                onmouseleave={() => {
-                    document
-                        .querySelector(".left-info-release")
-                        .classList.add("hide-scroll");
-                }}
             >
                 <AnimePoster
                     size={{ width: 387, height: 567 }}
@@ -457,11 +447,6 @@
         margin-top: 5px;
         margin-bottom: 10px;
         line-height: 22px;
-    }
-
-    .left-info-release img {
-        border-radius: 15px;
-        object-fit: cover;
     }
 
     .left-info-release {

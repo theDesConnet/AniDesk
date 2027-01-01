@@ -72,7 +72,7 @@
                 argsElement.close();
                 break;
 
-            case "dubbers":
+            case "dubbers": {
                 const s = await anixApi.episode.sources(
                     releaseId,
                     argsElement.value.id,
@@ -110,8 +110,9 @@
 
                 nextPage(elements, type);
                 break;
+            }
 
-            case "sources":
+            case "sources": {
                 const dubber = argsElement.history.find(
                     (x) => x.type == "dubbers",
                 ).selectedValue;
@@ -130,8 +131,9 @@
                     "episodes",
                 );
                 break;
+            }
 
-            case "related":
+            case "related": {
                 const dubbers = await anixApi.episode.types(
                     argsElement.value.id,
                 );
@@ -148,6 +150,7 @@
                     "dubbers",
                 );
                 break;
+            }
         }
     }
 
@@ -281,8 +284,19 @@
         isScrubbing = false;
         startPlayback();
     }
+
+    function timelineKeyDown(event) {
+        if (!video || !Number.isFinite(video.duration)) return;
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + direction * 5));
+        currentTime = utils.returnFormatedTime(video.currentTime);
+        progressPercent = (video.currentTime / video.duration) * 100;
+    }
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div
     class="player-gui"
     class:hide-gui={isHidden && !isPaused}
@@ -419,6 +433,13 @@
         <div class="middle-content container flex-row">
             <div
                 class="gui-timeline"
+                role="slider"
+                tabindex="0"
+                aria-label="Позиция воспроизведения"
+                aria-valuemin="0"
+                aria-valuemax={video?.duration ?? 0}
+                aria-valuenow={video?.currentTime ?? 0}
+                onkeydown={timelineKeyDown}
                 onmouseenter={() => {
                     showTimelineMouse = true;
                 }}
@@ -762,21 +783,6 @@
 
     .gui-release-episode {
         color: var(--secondary-text-color);
-    }
-
-    .gui-fullscreen {
-        display: flex;
-        margin-left: 10px;
-        margin-top: 5px;
-        margin-bottom: 5px;
-        margin-right: 5px;
-        border-radius: 10px;
-        width: 40px;
-        height: 25px;
-        text-align: center;
-        justify-content: center;
-        align-items: center;
-        background-color: var(--alt-background-color);
     }
 
     .gui-bottom-button {

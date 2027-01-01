@@ -29,6 +29,7 @@
     }
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div
     class="dropdown flex-column"
     class:hide={!isShow}
@@ -52,7 +53,7 @@
         <button
             class:top-align={e.image?.type == "poster"}
             class="dropdown-element flex-row"
-            onclick={(x) => {
+            onclick={() => {
                 dispatch("elementClick", {
                     type,
                     value: e.value,
@@ -64,7 +65,7 @@
             }}
         >
             {#if e.image}
-                <img class="element-image" class:image-circle={e.image.type === "default"} class:image-poster={e.image.type === "poster"} src={e.image.src} alt="Image" />
+                <img class="element-image" class:image-circle={e.image.type === "default"} class:image-poster={e.image.type === "poster"} src={e.image.src} alt="" />
             {/if}
             <div class="flex-column" class:top-align-container={e.image?.type == "poster"}>
                 <span class="element-title">{e.title}</span>

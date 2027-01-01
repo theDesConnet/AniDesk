@@ -12,7 +12,7 @@
     $: elements = src.replace(/<svg[ \n]([^>]*)>/, "").replace("</svg>", "");
 
     function extractViewBox(svg) {
-        const regex = /viewBox="([\d\- \.]+)"/;
+        const regex = /viewBox="([\d .-]+)"/;
         const res = regex.exec(svg);
         if (!res) return "0 0 20 20";
         return res[1];

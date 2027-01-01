@@ -13,7 +13,17 @@ const rpc = require("@xhayper/discord-rpc");
 const { setAnalyticsEnabled, trackEvent } = require("./aptabase/main");
 const { Anixart, KodikParser, SibnetParser, AniLibriaParser } = require('anixartjs');
 const [sdkMajor, sdkMinor, sdkPatch] = require('anixartjs/package.json').version.split('.').map(Number);
-const { isBoolean, isText, isRecord, apiHosts, validArguments } = require('./anixartBridge');
+const { isText, isRecord, apiHosts, validArguments } = require('./anixartBridge');
+const {
+  DefaultSettings,
+  settingsValidators,
+  isAppUrl,
+  httpsUrl,
+  isActivity,
+  isKodikRequestAllowed,
+  isSibnetRequestAllowed,
+  isAniLibriaRequestAllowed,
+} = require('./mainValidation');
 /**
  * @type {BrowserWindow}
  */
@@ -22,12 +32,6 @@ let anixartConnection;
 
 const rpcClientId = '1372649290438148137';
 const SettingsPath = path.join(app.getPath("userData"), "settings.json");
-const DefaultSettings = {
-  AutoUpdate: true,
-  EnableAnalytics: false,
-  EnableRPC: false,
-  EnableDevTools: false
-};
 
 // Linux WebGPU/ANGLE can be unstable with only `enable-unsafe-webgpu`,
 // especially on AMDGPU. Prefer the Vulkan ANGLE path explicitly.
@@ -49,12 +53,6 @@ const discordRpcClient = new rpc.Client({
 discordRpcClient.on('ready', () => {
   console.log("[RPC] Hooked!");
 });
-
-const settingsValidators = {
-  ...Object.fromEntries(Object.keys(DefaultSettings).map(key => [key, isBoolean])),
-  PlayerSaveUserVolumeEnabled: isBoolean,
-  PlayerLastVolume: value => Number.isFinite(value) && value >= 0 && value <= 1,
-};
 
 let invalidSettingsFile = false;
 let settingsReadFailed = false;
@@ -165,48 +163,15 @@ function isDev() {
   return !app.isPackaged;
 }
 
-function isAppUrl(value) {
-  const url = URL.canParse(value) && new URL(value);
-  return url && !url.username && !url.password && (isDev()
-    ? url.protocol === 'http:' && url.origin === 'http://localhost:8080'
-    : url.protocol === 'app:' && url.host === '-');
-}
-
 function handle(channel, callback) {
   ipcMain.handle(channel, (event, ...args) => {
     const contents = mainWindow?.webContents;
     const frame = event.senderFrame;
     if (!contents || !frame || event.sender !== contents || frame !== contents.mainFrame ||
-        !isAppUrl(frame.url)) {
+        !isAppUrl(frame.url, isDev())) {
       throw new Error("Invalid IPC sender");
     }
     return callback(...args);
-  });
-}
-
-function httpsUrl(value) {
-  if (!isText(value, 2081) || !URL.canParse(value)) return null;
-  const url = new URL(value);
-  return url.protocol === 'https:' && !url.username && !url.password ? url : null;
-}
-
-function isActivity(activity) {
-  if (!isRecord(activity) || activity.type !== 3) return false;
-  return Object.entries(activity).every(([key, value]) => {
-    switch (key) {
-      case 'type': return value === 3;
-      case 'state':
-      case 'details':
-      case 'largeImageKey':
-      case 'largeImageText': return isText(value, 128);
-      case 'instance': return isBoolean(value);
-      case 'startTimestamp':
-      case 'endTimestamp': return Number.isFinite(value) && value >= 0 && value <= 8640000000000000;
-      case 'buttons': return Array.isArray(value) && value.length <= 2 && value.every(button =>
-        isRecord(button) && Object.keys(button).length === 2 &&
-        isText(button.label, 32) && isText(button.url, 512) && httpsUrl(button.url));
-      default: return false;
-    }
   });
 }
 
@@ -233,7 +198,7 @@ function createWindow() {
 
   const contents = mainWindow.webContents;
   function restrictNavigation(event) {
-    if (!isAppUrl(event.url)) event.preventDefault();
+    if (!isAppUrl(event.url, isDev())) event.preventDefault();
   }
   contents.on('will-frame-navigate', restrictNavigation);
   contents.on('will-redirect', restrictNavigation);
@@ -389,19 +354,11 @@ function handleMediaParser(channel, parser, allowRequest, allowRedirects = false
   });
 }
 
-handleMediaParser("mediaParser:kodik", KodikParser, (url, page) =>
-  url.origin === 'https://kodikplayer.com' &&
-  (url.href === page.href
-    ? /^\/(?:seria|serial|video)\/[^/]+\/[^/]+\/\d+p\/?$/.test(url.pathname)
-    : url.pathname === '/ftor'));
+handleMediaParser("mediaParser:kodik", KodikParser, isKodikRequestAllowed);
 
-handleMediaParser("mediaParser:sibnet", SibnetParser, (url, page) =>
-  url.origin === 'https://video.sibnet.ru' && page.origin === url.origin &&
-  page.pathname === '/shell.php' &&
-  (url.href === page.href || url.pathname.startsWith('/v/')), true);
+handleMediaParser("mediaParser:sibnet", SibnetParser, isSibnetRequestAllowed, true);
 
-handleMediaParser("mediaParser:libria", AniLibriaParser, url =>
-  url.origin === 'https://aniliberty.top' && /^\/api\/v1\/anime\/releases\/\d+$/.test(url.pathname));
+handleMediaParser("mediaParser:libria", AniLibriaParser, isAniLibriaRequestAllowed);
 
 handle("winApi:openLink", async (link) => {
   const url = httpsUrl(link);

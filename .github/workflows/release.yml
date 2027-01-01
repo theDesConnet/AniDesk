@@ -53,6 +53,15 @@ jobs:
       - name: Install dependencies
         run: ${{ matrix.install }}
 
+      - name: Run tests
+        run: ${{ matrix.package_manager }} test
+
+      - name: Check Svelte
+        run: ${{ matrix.package_manager }} run check
+
+      - name: Lint
+        run: ${{ matrix.package_manager }} run lint
+
       - name: Build renderer
         run: ${{ matrix.package_manager }} run build
 

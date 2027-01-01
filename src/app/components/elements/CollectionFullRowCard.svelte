@@ -7,7 +7,15 @@
     export let collection;
 </script>
 
-<collection-full-row-card class="flex-row" onclick={() => updateViewportComponent(12, { id: collection.id })}>
+<collection-full-row-card
+    class="flex-row"
+    role="link"
+    tabindex="0"
+    onclick={() => updateViewportComponent(12, { id: collection.id })}
+    onkeydown={(event) => {
+        if (event.key === "Enter") updateViewportComponent(12, { id: collection.id });
+    }}
+>
     <div class="full-row-collection-poster">
         <img src={collection.image} alt="CollectionPoster" class="collection-poster">
     </div>

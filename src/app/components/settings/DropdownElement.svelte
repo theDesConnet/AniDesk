@@ -31,14 +31,15 @@
 
 <div class="dropdown-container flex-column" class:disabled={disabled} bind:this={dropdownList}>
     <span class="text-title">{title}</span>
-<div class="dropdown-settings flex-column" onclick={() => showed = !showed}>
-    <button class="dropdown-settings-btn"
+<div class="dropdown-settings flex-column">
+    <button type="button" class="dropdown-settings-btn" disabled={disabled} aria-expanded={showed} onclick={() => showed = !showed}
         >{values.find((v) => v.value == value)?.label ?? placeholder} <Icon src={showed ? upBtnIcon : downBtnIcon} size={{width: 15, height: 15}} varColor="--main-text-color" disabled={disabled}/></button
     >
 
     <div class="dropdown-settings-list" class:hide={!showed}>
         {#each values as v}
             <button
+                type="button"
                 class="dropdown-settings-element"
                 class:selected-element={v.value == value}
                 onclick={(e) => {
