@@ -77,21 +77,6 @@
       "electron-winstaller": "5.4.4"
     }
   },
-  "pnpm": {
-    "overrides": {
-      "form-data": "^4.0.7",
-      "tar": "^8.2.4",
-      "svgo>css-select": "^7.0.0",
-      "svgo>css-what": "^8.1.0",
-      "svgo>domutils": "^4.1.2",
-      "@discordjs/rest>undici": "^6.29.2",
-      "livereload>ws": "^7.5.14",
-      "@electron-forge/maker-squirrel>electron-winstaller": "5.4.4"
-    },
-    "onlyBuiltDependencies": [
-      "electron-winstaller@5.4.4"
-    ]
-  },
   "allowScripts": {
     "electron-winstaller@5.4.4": true
   }
