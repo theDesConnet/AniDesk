@@ -48,7 +48,7 @@ Nix / NixOS
 ```bash
 git clone https://github.com/theDesConnet/AniDesk.git
 cd AniDesk
-npm install
+npm ci
 npm run buildAndMake
 ```
 

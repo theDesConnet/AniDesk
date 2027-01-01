@@ -79,12 +79,6 @@
         align-items: center;
     }
 
-    .slider img {
-        object-fit: cover;
-        transition: all 0.7s;
-        border-radius: 16px;
-    }
-
     .slider-button {
         position: absolute;
         z-index: 5;

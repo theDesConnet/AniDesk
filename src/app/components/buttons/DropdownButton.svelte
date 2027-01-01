@@ -8,7 +8,6 @@
     export let value = null;
     export let onChange = () => {};
     export let placeholder = "";
-    export let title = "";
     export let disabled = false;
     export let outsideElement = document;
 
@@ -49,10 +48,16 @@
 <div
     bind:this={dropdownElem}
     class="dropdown-wrapper"
-    on:click={() => !disabled && (showed = !showed)}
+    class:disabled
     style="--width: {width}px; --height: {height}px; --radius: {radius}px;"
 >
-    <button class="dropdown-btn">
+    <button
+        type="button"
+        class="dropdown-btn"
+        disabled={disabled}
+        aria-expanded={showed}
+        onclick={() => (showed = !showed)}
+    >
         <div class="value-info items-center flex-row">
             {#if values?.find((v) => v.value === value)?.icon}
                 <img
@@ -80,9 +85,10 @@
     >
         {#each values as v}
             <button
+                type="button"
                 class="dropdown-item"
                 class:selected={v.value === value}
-                on:click={(e) => selectItem(e, v)}
+                onclick={(e) => selectItem(e, v)}
             >
                 <div class="value-info flex-row">
                     {#if v?.icon}

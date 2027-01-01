@@ -59,7 +59,9 @@
 
 <div class="comment flex-column">
     <div class="comment-author flex-row">
-        <div
+        <button
+            type="button"
+            aria-label={`Открыть профиль ${comment.profile.login}`}
             class="comment-author-image"
             onclick={() => updateViewportComponent(9, comment.profile.id)}
         >
@@ -68,9 +70,10 @@
                 alt={comment.profile.login}
                 size={{ width: 40, height: 40 }}
             />
-        </div>
+        </button>
         <div class="comment-author-info flex-row">
-            <div
+            <button
+                type="button"
                 class="comment-author-username flex-row"
                 onclick={() => updateViewportComponent(9, comment.profile.id)}
             >
@@ -101,7 +104,7 @@
                         />
                     </div>
                 {/if}
-            </div>
+            </button>
             <div class="comment-author-date flex-row">
                 {utils.returnTimeString(comment.timestamp * 1000)}
             </div>

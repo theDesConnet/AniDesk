@@ -13,7 +13,15 @@
         anime?.status?.id !== 3;
 </script>
 
-<anime-full-row-card class="flex-row" onclick={() => updateViewportComponent(8, { id: anime.id })}>
+<anime-full-row-card
+    class="flex-row"
+    role="link"
+    tabindex="0"
+    onclick={() => updateViewportComponent(8, { id: anime.id })}
+    onkeydown={(event) => {
+        if (event.key === "Enter") updateViewportComponent(8, { id: anime.id });
+    }}
+>
     <div class="full-row-anime-poster">
         <AnimePoster size={{ width: 140, height: 205 }} zIndex={inModal ? 2 : 0} posterInfo={{poster: anime.image, title: anime.title ?? anime.title_ru}} shadow={true} borderRadius={20} posterStyle={anime.profile_list_status ?? 0}/>
     </div>

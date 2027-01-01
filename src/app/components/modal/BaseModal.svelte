@@ -25,12 +25,15 @@
 
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div
     class="modal-background"
     style="--display: {showed ? 'flex' : 'none'}"
-    onclick={() => {if (canCloseOnBackground) closeModal();}}
+    onclick={(event) => {
+        if (canCloseOnBackground && event.target === event.currentTarget) closeModal();
+    }}
 >
-    <div tabindex="-1" class="modal" style="--width: {modalSize.width}; --height: {modalSize.height};" onclick={(event) => event.stopPropagation()}>
+    <div tabindex="-1" class="modal" role="dialog" aria-modal="true" style="--width: {modalSize.width}; --height: {modalSize.height};">
         {#if showed}
             <svelte:component this={modalComponent} args={modalArgs} on:setTitle={(e) => modalTitle = e.detail} showed={showed} on:updateComponent={(e) => updateComponent(e.detail)} on:closeModal={() => closeModal()}></svelte:component>
         {/if}

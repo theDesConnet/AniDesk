@@ -18,7 +18,7 @@
 
 <div
     class="slider-item"
-    style="--width: {size.width}px; --height: {size.height}px;"
+    style="--width: {size.width}px; --height: {size.height}px; --z-index: {skeletonZIndex};"
 >
     <div class="slider-item-skeleton" class:hide={isLoaded}></div>
     <img onload={onImgLoad} height={size.height} {src} alt={alt ?? "Item"} id={id} />
@@ -27,6 +27,7 @@
 <style>
     .slider-item {
         height: var(--height);
+        transition: all 0.7s;
         position: relative;
         margin-right: 10px;
         min-width: var(--width);

@@ -2,14 +2,15 @@
     export let value = false;
     export let onClickCallback;
     export let disabled = false;
+    export let ariaLabel = "Переключить настройку";
 
-    function setSlider(e) {
+    function setSlider() {
         value = !value;
         onClickCallback(value);
     }
 </script>
 
-<button class="slider-button" class:active={value} onclick={setSlider} disabled={disabled}></button>
+<button class="slider-button" class:active={value} onclick={setSlider} disabled={disabled} aria-label={ariaLabel} aria-pressed={value}></button>
 
 <style>
     .slider-button {

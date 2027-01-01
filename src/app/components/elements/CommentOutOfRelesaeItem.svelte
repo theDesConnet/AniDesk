@@ -11,7 +11,9 @@
             id: release != null ? release?.id : comment.release.id,
         })}
 >
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <div class="comment-author flex-row" onclick={(e) => e.stopPropagation()}>
+        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
         <div
             class="comment-author-image"
             onclick={() => updateViewportComponent(9, comment.profile.id)}
@@ -26,6 +28,7 @@
         <div class="comment-author-info flex-row">
             <div class="flex-column">
                 <div class="comment-author-name flex-row">
+                    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
                     <div
                         class="comment-author-username flex-row"
                         onclick={() =>
@@ -167,13 +170,6 @@
         width: 100%;
         text-align: left;
         margin-top: 5px;
-    }
-
-    .comment-like-count {
-        width: 35px;
-        min-width: 35px;
-        margin-right: 15px;
-        align-items: center;
     }
 
     .like-positive {

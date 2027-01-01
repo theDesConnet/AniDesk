@@ -2,6 +2,13 @@ const config = {
     compilerOptions: {
         warningFilter: (warning) => {
             const ignore = [
+                'legacy_mode_deprecated',
+                'slot_element_deprecated',
+                'event_directive_deprecated',
+                'class_directive_deprecated',
+                'svelte_component_deprecated',
+                'svelte_self_deprecated',
+                'action_deprecated',
                 'a11y_media_has_caption',
                 'a11y_no_redundant_roles',
                 'a11y_consider_explicit_label',
@@ -14,3 +21,5 @@ const config = {
         },
     }
 };
+
+module.exports = config;
